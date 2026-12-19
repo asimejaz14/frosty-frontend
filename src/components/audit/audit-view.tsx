@@ -20,7 +20,7 @@ import { Change, describe, EVENT_META, EventIcon } from "./event-row";
 
 type Group = "all" | "orders" | "items" | "payments" | "customers" | "access" | "system";
 const GROUPS: Record<Exclude<Group, "all">, AuditEventType[]> = {
-  orders: ["order.created", "order.completed", "order.cancelled"],
+  orders: ["order.created", "order.updated", "order.completed", "order.cancelled", "order.discarded"],
   items: ["item.added", "item.quantity_changed", "item.removed", "item.price_changed"],
   payments: ["payment.recorded"],
   customers: ["customer.created", "customer.updated"],
@@ -130,7 +130,7 @@ export function AuditView() {
                             </Link>
                           ) : (
                             <span className="truncate text-sm text-ink-2">
-                              {{ settings: "Settings", menu_item: "Menu", customer: "Customer", staff: "Staff", order: "Order" }[e.entity]}
+                              {{ settings: "Settings", menu_item: "Menu", shisha_tier: "Shisha price", customer: "Customer", staff: "Staff", order: "Order" }[e.entity]}
                             </span>
                           )}
                         </span>

@@ -17,13 +17,15 @@ import type {
   AuditQuery,
   ChangePasswordInput,
   CheckoutInput,
-  LoginInput,
   DateRange,
+  LoginInput,
   MenuItemInput,
   NewOrderInput,
   Order,
+  OrderDetailsInput,
   OrderQuery,
   Settings,
+  ShishaTierId,
   StaffInput,
 } from "./types";
 
@@ -33,6 +35,7 @@ export const qk = {
   settings: ["settings"] as const,
   menu: ["menu"] as const,
   categories: ["categories"] as const,
+  shishaTiers: ["shisha-tiers"] as const,
   customers: (search = "") => ["customers", search] as const,
   orders: (q: OrderQuery) => ["orders", q] as const,
   order: (id: string) => ["order", id] as const,
@@ -173,6 +176,21 @@ export const useMenu = () => useQuery({ queryKey: qk.menu, queryFn: api.menu.lis
 export const useCategories = () =>
   useQuery({ queryKey: qk.categories, queryFn: api.menu.categories, staleTime: Infinity });
 
+export const useShishaTiers = () => useQuery({ queryKey: qk.shishaTiers, queryFn: api.menu.shishaTiers, staleTime: 60_000 });
+
+export function useSaveShishaTier() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: ShishaTierId; patch: { name?: string; price?: number } }) => api.menu.updateShishaTier(id, patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.shishaTiers });
+      qc.invalidateQueries({ queryKey: qk.menu });
+      qc.invalidateQueries({ queryKey: ["audit"] });
+    },
+    onError,
+  });
+}
+
 export function useSaveMenuItem() {
   const qc = useQueryClient();
   return useMutation({
@@ -250,7 +268,45 @@ export function useCreateOrder() {
   });
 }
 
+/**
+ * Saves a new order together with its first item, so an order is never
+ * stored empty. If the item fails after the order was created, the error
+ * carries `orderId` so the caller can open that order.
+ */
+export function useStartOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ order, item }: { order: NewOrderInput; item: AddItemInput }) => {
+      const created = await api.orders.create(order);
+      qc.setQueryData(qk.order(created.id), created);
+      try {
+        return await api.orders.addItem(created.id, item);
+      } catch (e) {
+        throw Object.assign(e instanceof Error ? e : new Error(String(e)), { orderId: created.id });
+      }
+    },
+    onSuccess: (o) => qc.setQueryData(qk.order(o.id), o),
+    onSettled: () => invalidateOrderData(qc),
+    onError,
+  });
+}
+
+/** Removes a running order that has no items; it is not recorded as cancelled. */
+export function useDiscardOrder(orderId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.orders.discard(orderId),
+    onSuccess: () => {
+      // Not refetched now: the page is leaving, and the order is gone (404).
+      qc.invalidateQueries({ queryKey: qk.order(orderId), refetchType: "none" });
+      invalidateOrderData(qc);
+    },
+    onError,
+  });
+}
+
 type OrderAction =
+  | { type: "details"; input: OrderDetailsInput }
   | { type: "add"; input: AddItemInput }
   | { type: "qty"; lineId: string; quantity: number }
   | { type: "price"; lineId: string; unitPrice: number }
@@ -264,6 +320,8 @@ export function useOrderAction(orderId: string) {
   return useMutation({
     mutationFn: (a: OrderAction): Promise<Order> => {
       switch (a.type) {
+        case "details":
+          return api.orders.update(orderId, a.input);
         case "add":
           return api.orders.addItem(orderId, a.input);
         case "qty":

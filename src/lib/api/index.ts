@@ -24,10 +24,13 @@ import type {
   MenuItemInput,
   NewOrderInput,
   Order,
+  OrderDetailsInput,
   OrderQuery,
   LoginInput,
   RangeReport,
   Settings,
+  ShishaTier,
+  ShishaTierId,
   Staff,
   StaffInput,
 } from "../types";
@@ -60,6 +63,9 @@ export interface PosApi {
     list(): Promise<MenuItem[]>;
     create(input: MenuItemInput): Promise<MenuItem>;
     update(id: string, patch: Partial<MenuItemInput>): Promise<MenuItem>;
+    /** Shisha types (Normal, Premium) and the price of one shisha of each. */
+    shishaTiers(): Promise<ShishaTier[]>;
+    updateShishaTier(id: ShishaTierId, patch: { name?: string; price?: number }): Promise<ShishaTier>;
   };
   customers: {
     list(search?: string): Promise<CustomerWithStats[]>;
@@ -70,6 +76,10 @@ export interface PosApi {
     list(q?: OrderQuery): Promise<Order[]>;
     get(id: string): Promise<Order>;
     create(input: NewOrderInput): Promise<Order>;
+    /** Set or change the customer and table of a running order. */
+    update(orderId: string, input: OrderDetailsInput): Promise<Order>;
+    /** Remove a running order that has no items. It is not recorded as cancelled. */
+    discard(orderId: string): Promise<void>;
     addItem(orderId: string, input: AddItemInput): Promise<Order>;
     setQuantity(orderId: string, lineId: string, quantity: number): Promise<Order>;
     setPrice(orderId: string, lineId: string, unitPrice: number): Promise<Order>;

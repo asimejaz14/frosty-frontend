@@ -109,3 +109,10 @@ export function businessDayWindow(startHour: number) {
   const endHour = (startHour + 23) % 24;
   return `${clockLabel(startHour)} to ${clockLabel(endHour, 59)} the next morning`;
 }
+
+/** "Premium shisha (Mint + Paan)" for shisha lines, the item name otherwise. */
+export function lineLabel(i: { kind: "menu" | "shisha"; name: string; shishaTier?: string | null }) {
+  if (i.kind !== "shisha") return i.name;
+  const tier = i.shishaTier === "premium" ? "Premium" : "Normal";
+  return `${tier} shisha (${i.name})`;
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowCounterClockwise, Check, Plus, Wind } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, Check, PencilSimple, Plus, Wind } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,10 +8,11 @@ import { Money, Skeleton } from "@/components/ui/data";
 import { SearchInput, Segmented, Stepper } from "@/components/ui/form";
 import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/format";
-import { comboKeyOf, comboName, shishaPriceFor } from "@/lib/mock/rules";
+import { HelpTip } from "@/components/ui/overlay";
+import { comboKeyOf, comboName, MAX_FLAVORS } from "@/lib/mock/rules";
 import { ease, spring } from "@/lib/motion";
-import { useMenu, useOrderAction } from "@/lib/queries";
-import type { CategoryId, MenuItem, Order } from "@/lib/types";
+import { useMenu, useShishaTiers } from "@/lib/queries";
+import type { AddItemInput, CategoryId, MenuItem, OrderItem, ShishaTierId } from "@/lib/types";
 
 const TABS: { value: CategoryId; label: string }[] = [
   { value: "shisha", label: "Shisha" },
@@ -19,7 +20,10 @@ const TABS: { value: CategoryId; label: string }[] = [
   { value: "beverage", label: "Drinks" },
 ];
 
-export function MenuPicker({ order }: { order: Order }) {
+/** Adds an item; `done` runs once it is on the ticket. */
+export type AddItem = (input: AddItemInput, done?: () => void) => void;
+
+export function MenuPicker({ items, onAdd, adding }: { items: OrderItem[]; onAdd: AddItem; adding: boolean }) {
   const [tab, setTab] = useState<CategoryId>("shisha");
   const [search, setSearch] = useState("");
   const q = useDeferredValue(search.trim().toLowerCase());
@@ -27,9 +31,9 @@ export function MenuPicker({ order }: { order: Order }) {
 
   const inTicket = useMemo(() => {
     const m = new Map<string, number>();
-    for (const i of order.items) if (i.menuItemId) m.set(i.menuItemId, (m.get(i.menuItemId) ?? 0) + i.quantity);
+    for (const i of items) if (i.menuItemId) m.set(i.menuItemId, (m.get(i.menuItemId) ?? 0) + i.quantity);
     return m;
-  }, [order.items]);
+  }, [items]);
 
   const results = q ? (menu.data ?? []).filter((m) => m.name.toLowerCase().includes(q) && m.categoryId !== "shisha") : null;
 
@@ -55,14 +59,14 @@ export function MenuPicker({ order }: { order: Order }) {
           >
             {results ? (
               results.length ? (
-                <ItemGrid items={results} order={order} inTicket={inTicket} />
+                <ItemGrid items={results} onAdd={onAdd} inTicket={inTicket} />
               ) : (
                 <p className="py-12 text-center text-sm text-ink-3">No food or drinks match “{search}”.</p>
               )
             ) : tab === "shisha" ? (
-              <ShishaBuilder flavors={(menu.data ?? []).filter((m) => m.categoryId === "shisha")} order={order} />
+              <ShishaBuilder flavors={(menu.data ?? []).filter((m) => m.categoryId === "shisha")} items={items} onAdd={onAdd} adding={adding} />
             ) : (
-              <ItemGrid items={(menu.data ?? []).filter((m) => m.categoryId === tab)} order={order} inTicket={inTicket} />
+              <ItemGrid items={(menu.data ?? []).filter((m) => m.categoryId === tab)} onAdd={onAdd} inTicket={inTicket} />
             )}
           </motion.div>
         </AnimatePresence>
@@ -71,8 +75,7 @@ export function MenuPicker({ order }: { order: Order }) {
   );
 }
 
-function ItemGrid({ items, order, inTicket }: { items: MenuItem[]; order: Order; inTicket: Map<string, number> }) {
-  const action = useOrderAction(order.id);
+function ItemGrid({ items, onAdd, inTicket }: { items: MenuItem[]; onAdd: AddItem; inTicket: Map<string, number> }) {
   const [flash, setFlash] = useState<string | null>(null);
   return (
     <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
@@ -85,7 +88,7 @@ function ItemGrid({ items, order, inTicket }: { items: MenuItem[]; order: Order;
               disabled={!m.available}
               onClick={() => {
                 setFlash(m.id);
-                action.mutate({ type: "add", input: { kind: "menu", menuItemId: m.id, quantity: 1 } });
+                onAdd({ kind: "menu", menuItemId: m.id, quantity: 1 });
                 setTimeout(() => setFlash((f) => (f === m.id ? null : f)), 450);
               }}
               className={cn(
@@ -148,25 +151,38 @@ function ItemGrid({ items, order, inTicket }: { items: MenuItem[]; order: Order;
   );
 }
 
-/** Configure one shisha: pick flavors, confirm price and quantity, add. */
-function ShishaBuilder({ flavors, order }: { flavors: MenuItem[]; order: Order }) {
-  const action = useOrderAction(order.id);
+/**
+ * Configure one shisha: pick the type (sets the price), then 1 to 3 flavors
+ * of that type, then quantity. The price belongs to the shisha, not to the
+ * flavors.
+ */
+function ShishaBuilder({ flavors, items, onAdd, adding }: { flavors: MenuItem[]; items: OrderItem[]; onAdd: AddItem; adding: boolean }) {
+  const tiers = useShishaTiers();
+  const [tierId, setTierId] = useState<ShishaTierId>("normal");
   const [selected, setSelected] = useState<string[]>([]);
   const [qty, setQty] = useState(1);
   const [priceText, setPriceText] = useState<string | null>(null);
 
+  const tier = tiers.data?.find((t) => t.id === tierId);
+  const tierFlavors = flavors.filter((f) => (f.shishaTier ?? "normal") === tierId);
   const chosen = selected.map((id) => flavors.find((f) => f.id === id)!).filter(Boolean);
-  const defaultPrice = shishaPriceFor(chosen);
+  const defaultPrice = tier?.price ?? 0;
   const price = priceText !== null && priceText !== "" ? Number(priceText) : defaultPrice;
+  const full = selected.length >= MAX_FLAVORS;
   const key = comboKeyOf(selected);
-  const match = chosen.length ? order.items.find((i) => i.kind === "shisha" && i.comboKey === key && i.unitPrice === price) : undefined;
-  const sameComboOtherPrice = chosen.length && !match && order.items.some((i) => i.kind === "shisha" && i.comboKey === key);
-  const priceValid = Number.isFinite(price) && price > 0;
+  const match = chosen.length
+    ? items.find((i) => i.kind === "shisha" && i.comboKey === key && i.shishaTier === tierId && i.unitPrice === price)
+    : undefined;
+  const priceValid = Number.isFinite(price) && price >= 0 && priceText !== "";
 
-  const toggle = (id: string) => {
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const pickTier = (t: ShishaTierId) => {
+    if (t === tierId) return;
+    setTierId(t);
+    setSelected([]);
     setPriceText(null);
   };
+  const toggle = (id: string) =>
+    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= MAX_FLAVORS ? s : [...s, id]));
   const reset = () => {
     setSelected([]);
     setQty(1);
@@ -174,71 +190,123 @@ function ShishaBuilder({ flavors, order }: { flavors: MenuItem[]; order: Order }
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <div className="mb-2.5 flex items-center justify-between">
-          <p className="text-sm font-medium text-ink-2">Choose one or more flavors for this shisha</p>
-          <AnimatePresence>
-            {selected.length > 0 && (
-              <motion.button
-                type="button"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={reset}
-                className="flex items-center gap-1 text-[13px] font-medium text-ink-3 hover:text-ink"
-              >
-                <ArrowCounterClockwise weight="bold" className="size-3.5" /> Clear
-              </motion.button>
-            )}
-          </AnimatePresence>
-        </div>
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-          {flavors.map((f) => {
-            const idx = selected.indexOf(f.id);
-            const on = idx >= 0;
-            return (
-              <li key={f.id}>
+    <div className="flex flex-col gap-5">
+      {/* Step 1: type */}
+      <section className="flex flex-col gap-2.5">
+        <StepLabel n={1} text="Choose the shisha type">
+          <HelpTip label="About shisha types">
+            Every shisha is either <b className="text-ink">Normal</b> or <b className="text-ink">Premium</b>. The type sets the price, whatever
+            flavors are inside. Prices are changed in <b className="text-ink">Menu → Shisha</b>.
+          </HelpTip>
+        </StepLabel>
+        {tiers.isPending ? (
+          <div className="grid grid-cols-2 gap-2.5">
+            <Skeleton className="h-[72px] rounded-[16px]" />
+            <Skeleton className="h-[72px] rounded-[16px]" />
+          </div>
+        ) : (
+          <div role="radiogroup" aria-label="Shisha type" className="grid grid-cols-2 gap-2.5">
+            {(tiers.data ?? []).map((t) => {
+              const on = t.id === tierId;
+              return (
                 <button
+                  key={t.id}
                   type="button"
-                  disabled={!f.available}
-                  aria-pressed={on}
-                  onClick={() => toggle(f.id)}
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => pickTier(t.id)}
                   className={cn(
-                    "press relative flex h-14 w-full items-center justify-between gap-2 rounded-[14px] border px-3.5 text-left transition-[background-color,border-color,color] duration-200",
-                    on
-                      ? "border-ink bg-ink text-bg"
-                      : f.available
-                        ? "border-line bg-surface hover:border-line-strong"
-                        : "border-dashed border-line text-ink-3",
+                    "press flex min-h-[72px] flex-col items-start justify-center gap-1 rounded-[16px] border px-4 py-3 text-left transition-[background-color,border-color,color] duration-200 sm:flex-row sm:items-center sm:justify-between sm:gap-3",
+                    on ? "border-ink bg-ink text-bg" : "border-line bg-surface hover:border-line-strong",
                   )}
                 >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{f.name}</span>
-                    <span className={cn("tabular block text-[11px]", on ? "text-bg/60" : "text-ink-3")}>
-                      {f.available ? `Rs ${formatNumber(f.basePrice)}` : "Unavailable"}
+                  <span>
+                    <span className="block text-[15px] font-semibold">{t.name}</span>
+                    <span className={cn("block text-xs", on ? "text-bg/65" : "text-ink-3")}>
+                      {flavors.filter((f) => (f.shishaTier ?? "normal") === t.id && f.available).length} flavors
                     </span>
                   </span>
-                  <AnimatePresence>
-                    {on && (
-                      <motion.span
-                        initial={{ scale: 0.5, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.5, opacity: 0 }}
-                        transition={spring.snappy}
-                        className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink"
-                      >
-                        <Check weight="bold" className="size-3" />
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
+                  <span className="tabular text-[17px] font-semibold">
+                    <span className={cn("mr-0.5 text-xs font-medium", on ? "text-bg/60" : "text-ink-3")}>Rs</span>
+                    {formatNumber(t.price)}
+                  </span>
                 </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
+      {/* Step 2: flavors */}
+      <section className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <StepLabel n={2} text={`Pick 1 to ${MAX_FLAVORS} ${tier?.name ?? ""} flavors`} />
+          <span className="flex items-center gap-3">
+            <span className={cn("tabular text-[13px] font-medium", full ? "text-accent-text" : "text-ink-3")}>
+              {selected.length} of {MAX_FLAVORS}
+            </span>
+            {selected.length > 0 && (
+              <button type="button" onClick={reset} className="flex items-center gap-1 text-[13px] font-medium text-ink-3 hover:text-ink">
+                <ArrowCounterClockwise weight="bold" className="size-3.5" /> Clear
+              </button>
+            )}
+          </span>
+        </div>
+        {tierFlavors.length === 0 ? (
+          <p className="rounded-[14px] border border-dashed border-line px-4 py-6 text-center text-sm text-ink-3">
+            No {tier?.name ?? ""} flavors yet. Add them in Menu → Shisha.
+          </p>
+        ) : (
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+            {tierFlavors.map((f) => {
+              const on = selected.includes(f.id);
+              const blocked = !on && full;
+              return (
+                <li key={f.id}>
+                  <button
+                    type="button"
+                    disabled={!f.available || blocked}
+                    aria-pressed={on}
+                    onClick={() => toggle(f.id)}
+                    title={!f.available ? "Marked unavailable in Menu" : blocked ? `A shisha can have up to ${MAX_FLAVORS} flavors` : undefined}
+                    className={cn(
+                      "press relative flex h-14 w-full items-center justify-between gap-2 rounded-[14px] border px-3.5 text-left transition-[background-color,border-color,color,opacity] duration-200",
+                      on
+                        ? "border-ink bg-ink text-bg"
+                        : !f.available
+                          ? "border-dashed border-line text-ink-3"
+                          : blocked
+                            ? "border-line bg-surface opacity-45"
+                            : "border-line bg-surface hover:border-line-strong",
+                    )}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">{f.name}</span>
+                      {!f.available && <span className="block text-[11px]">Unavailable</span>}
+                    </span>
+                    <AnimatePresence>
+                      {on && (
+                        <motion.span
+                          initial={{ scale: 0.5, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          exit={{ scale: 0.5, opacity: 0 }}
+                          transition={spring.snappy}
+                          className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink"
+                        >
+                          <Check weight="bold" className="size-3" />
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {full && <p className="text-[13px] text-ink-3">That&apos;s the most for one shisha. Tap a chosen flavor to swap it out.</p>}
+      </section>
+
+      {/* Step 3: confirm */}
       <motion.div
         layout
         transition={spring.layout}
@@ -252,66 +320,84 @@ function ShishaBuilder({ flavors, order }: { flavors: MenuItem[]; order: Order }
         {chosen.length === 0 ? (
           <p className="flex items-center gap-2.5 py-2 text-sm text-ink-3">
             <Wind className="size-5" />
-            Selected flavors build the shisha here. Order of selection does not matter.
+            Pick at least one flavor to add this shisha to the ticket.
           </p>
         ) : (
           <div className="flex flex-col gap-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-medium text-ink-3">{chosen.length > 1 ? "Mixed shisha" : "Single-flavor shisha"}</p>
+                <p className="text-xs font-medium text-accent-text">{tier?.name} shisha</p>
                 <p className="mt-0.5 text-[17px] font-semibold tracking-[-0.01em]">{comboName(chosen.map((c) => c.name))}</p>
               </div>
-              <span className="tabular shrink-0 pt-4 text-sm text-ink-3">
-                {qty > 1 ? `${qty} × ` : ""}Rs {formatNumber(priceValid ? price : 0)}
-              </span>
+              <p className="tabular shrink-0 pt-3 text-right text-[17px] font-semibold">
+                <span className="mr-0.5 text-xs font-medium text-ink-3">Rs</span>
+                {formatNumber((priceValid ? price : 0) * qty)}
+                {qty > 1 && <span className="block text-xs font-normal text-ink-3">{qty} × Rs {formatNumber(priceValid ? price : 0)}</span>}
+              </p>
             </div>
             <div className="flex flex-wrap items-end gap-3">
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-ink-3">Selling price</span>
-                <span className="relative">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-ink-3">Rs</span>
-                  <input
-                    inputMode="numeric"
-                    value={priceText ?? String(defaultPrice)}
-                    onChange={(e) => setPriceText(e.target.value.replace(/[^\d]/g, ""))}
-                    aria-invalid={!priceValid}
-                    className="tabular h-10 w-32 rounded-full border border-line-strong bg-surface-2 pl-9 pr-3 text-sm font-semibold outline-none transition-[border-color,box-shadow] focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] aria-[invalid=true]:border-danger"
-                  />
-                </span>
-              </label>
               <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-ink-3">Quantity</span>
+                <span className="text-xs font-medium text-ink-3">How many</span>
                 <Stepper value={qty} onChange={setQty} />
               </div>
+              {priceText === null ? (
+                <button
+                  type="button"
+                  onClick={() => setPriceText(String(defaultPrice))}
+                  className="press flex h-10 items-center gap-1.5 rounded-full border border-line px-3.5 text-[13px] font-medium text-ink-2 hover:border-line-strong hover:text-ink"
+                >
+                  <PencilSimple weight="bold" className="size-3.5" /> Change price
+                </button>
+              ) : (
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-ink-3">Price for one shisha</span>
+                  <span className="relative">
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-ink-3">Rs</span>
+                    <input
+                      inputMode="numeric"
+                      autoFocus
+                      value={priceText}
+                      onChange={(e) => setPriceText(e.target.value.replace(/[^\d]/g, ""))}
+                      aria-invalid={!priceValid}
+                      className="tabular h-10 w-32 rounded-full border border-line-strong bg-surface-2 pl-9 pr-3 text-sm font-semibold outline-none transition-[border-color,box-shadow] focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] aria-[invalid=true]:border-danger"
+                    />
+                  </span>
+                </label>
+              )}
               <Button
                 variant="primary"
                 size="lg"
                 className="ml-auto min-w-[150px]"
                 disabled={!priceValid}
-                loading={action.isPending}
+                loading={adding}
                 icon={<Plus weight="bold" />}
                 onClick={() =>
-                  action.mutate(
-                    { type: "add", input: { kind: "shisha", flavorIds: selected, quantity: qty, unitPrice: price } },
-                    { onSuccess: reset },
-                  )
+                  onAdd({ kind: "shisha", flavorIds: selected, quantity: qty, unitPrice: priceText === null ? undefined : price }, reset)
                 }
               >
-                {match ? "Add to existing line" : "Add shisha"}
+                Add to ticket
               </Button>
             </div>
             <p className="text-xs text-ink-3">
-              {priceText !== null && price !== defaultPrice && priceValid
-                ? `Menu price is Rs ${formatNumber(defaultPrice)}. The adjusted price is recorded in the audit log.`
+              {priceText !== null && priceValid && price !== defaultPrice
+                ? `Usual price is Rs ${formatNumber(defaultPrice)}. Your price is saved in the activity log.`
                 : match
-                  ? `Same mix at the same price is on the ticket; its quantity goes from ${match.quantity} to ${match.quantity + qty}.`
-                  : sameComboOtherPrice
-                  ? "This mix is already on the ticket at a different price, so it will be a separate line."
-                  : "Default price is the highest selected flavor price, not a sum."}
+                  ? `This shisha is already on the ticket, so its quantity goes from ${match.quantity} to ${match.quantity + qty}.`
+                  : `${tier?.name ?? "This"} shisha price: Rs ${formatNumber(defaultPrice)}, whatever the flavors.`}
             </p>
           </div>
         )}
       </motion.div>
     </div>
+  );
+}
+
+function StepLabel({ n, text, children }: { n: number; text: string; children?: React.ReactNode }) {
+  return (
+    <p className="flex items-center gap-2 text-sm font-medium text-ink-2">
+      <span className="tabular flex size-5 items-center justify-center rounded-full bg-surface-3 text-[11px] font-semibold text-ink">{n}</span>
+      {text}
+      {children}
+    </p>
   );
 }

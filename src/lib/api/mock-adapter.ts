@@ -48,6 +48,8 @@ export const mockAdapter: PosApi = {
     list: () => call(() => server.menu.list()),
     create: (input) => call(() => server.menu.create(input)),
     update: (id, patch) => call(() => server.menu.update(id, patch)),
+    shishaTiers: () => call(() => server.menu.shishaTiers()),
+    updateShishaTier: (id, patch) => call(() => server.menu.updateShishaTier(id, patch)),
   },
   customers: {
     list: (search) => call(() => server.customers.list(search)),
@@ -58,6 +60,8 @@ export const mockAdapter: PosApi = {
     list: (q) => call(() => server.orders.list(q)),
     get: (id) => call(() => server.orders.get(id)),
     create: (input) => call(() => server.orders.create(input)),
+    update: (id, input) => call(() => server.orders.update(id, input)),
+    discard: (id) => call(() => server.orders.discard(id)),
     addItem: (id, input) => call(() => server.orders.addItem(id, input)),
     setQuantity: (id, line, qty) => call(() => server.orders.setQuantity(id, line, qty)),
     setPrice: (id, line, price) => call(() => server.orders.setPrice(id, line, price)),

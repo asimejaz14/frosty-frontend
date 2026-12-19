@@ -7,17 +7,18 @@ import { toast } from "sonner";
 import { Button, IconButton } from "@/components/ui/button";
 import { EmptyState, Money, Panel, Skeleton } from "@/components/ui/data";
 import { Field, Input, SearchInput, Segmented, Switch } from "@/components/ui/form";
-import { Sheet } from "@/components/ui/overlay";
+import { HelpTip, Sheet } from "@/components/ui/overlay";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/cn";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatNumber } from "@/lib/format";
 import { spring } from "@/lib/motion";
-import { useMenu, useSaveMenuItem, useToggleAvailability } from "@/lib/queries";
-import type { CategoryId, MenuItem, MenuItemInput } from "@/lib/types";
+import { useMenu, useSaveMenuItem, useSaveShishaTier, useShishaTiers, useToggleAvailability } from "@/lib/queries";
+import type { CategoryId, MenuItem, MenuItemInput, ShishaTier, ShishaTierId } from "@/lib/types";
+import { MAX_FLAVORS } from "@/lib/mock/rules";
 import { useOnChange } from "@/lib/hooks";
 
 const CATS: { value: CategoryId; label: string; short: string }[] = [
-  { value: "shisha", label: "Shisha flavors", short: "Shisha" },
+  { value: "shisha", label: "Shisha", short: "Shisha" },
   { value: "food", label: "Food", short: "Food" },
   { value: "beverage", label: "Drinks & beverages", short: "Drinks" },
 ];
@@ -45,10 +46,10 @@ export function MenuView() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Menu"
-        description="Items and default prices. Prices can still be adjusted on each order; history keeps the price at the time of sale."
+        description="What you sell and the usual prices. Staff can still change a price on an order, and past orders keep the price they were sold at."
         actions={
           <Button variant="primary" icon={<Plus weight="bold" />} onClick={() => setEditing("new")}>
-            Add item
+            {cat === "shisha" && !q ? "Add flavor" : "Add item"}
           </Button>
         }
       />
@@ -66,11 +67,7 @@ export function MenuView() {
         <SearchInput value={search} onChange={setSearch} placeholder="Search all items" className="sm:w-72" />
       </div>
 
-      {cat === "shisha" && !q && (
-        <p className="-mt-1 text-[13px] text-ink-3">
-          Flavors are listed individually. Combinations are built on each order, priced at the highest selected flavor by default.
-        </p>
-      )}
+      {cat === "shisha" && !q && <ShishaPrices />}
 
       <Panel className="overflow-hidden">
         {menu.isPending ? (
@@ -88,8 +85,13 @@ export function MenuView() {
           <>
             <div className="hidden grid-cols-[minmax(0,1fr)_140px_150px_170px_56px] items-center border-b border-line px-6 py-3 text-xs font-medium text-ink-3 md:grid">
               <span>Item</span>
-              <span className="text-right">Base price</span>
-              <span className="pl-6">Availability</span>
+              <span className="text-right">{cat === "shisha" && !q ? "Type" : "Price"}</span>
+              <span className="flex items-center gap-1.5 pl-6">
+                Availability
+                <HelpTip label="What does Available mean?">
+                  Switch off when something runs out. It stays on the menu, but staff can&apos;t add it to orders until you switch it back on.
+                </HelpTip>
+              </span>
               <span>Last updated</span>
               <span />
             </div>
@@ -119,7 +121,13 @@ export function MenuView() {
                         )}
                       </div>
                     </div>
-                    <Money value={m.basePrice} className={cn("text-right text-[15px] font-semibold", !m.available && "text-ink-3")} />
+                    {m.categoryId === "shisha" ? (
+                      <span className="justify-self-end">
+                        <TierBadge tier={m.shishaTier} />
+                      </span>
+                    ) : (
+                      <Money value={m.basePrice} className={cn("text-right text-[15px] font-semibold", !m.available && "text-ink-3")} />
+                    )}
                     <label className="flex items-center gap-2.5 md:pl-6">
                       <Switch
                         checked={m.available}
@@ -180,21 +188,23 @@ function MenuItemSheet({
     if (k === null) return;
     setTouched(false);
     if (item) {
-      setForm({ categoryId: item.categoryId, name: item.name, description: item.description, basePrice: item.basePrice, available: item.available, imageUrl: item.imageUrl });
+      setForm({ categoryId: item.categoryId, name: item.name, description: item.description, basePrice: item.basePrice, available: item.available, imageUrl: item.imageUrl, shishaTier: item.shishaTier ?? (item.categoryId === "shisha" ? "normal" : null) });
       setPriceText(String(item.basePrice));
     } else {
-      setForm({ categoryId: defaultCategory, name: "", basePrice: 0, available: true });
+      setForm({ categoryId: defaultCategory, name: "", basePrice: 0, available: true, shishaTier: defaultCategory === "shisha" ? "normal" : null });
       setPriceText("");
     }
   });
 
+  const tiers = useShishaTiers();
+  const isShisha = form.categoryId === "shisha";
   const nameErr = touched && !form.name.trim() ? "Name is required" : null;
-  const priceErr = touched && !(Number(priceText) > 0) ? "Enter a price above zero" : null;
+  const priceErr = touched && !isShisha && !(Number(priceText) > 0) ? "Enter a price above zero" : null;
   const urlErr = form.imageUrl && !/^https?:\/\//.test(form.imageUrl) ? "Use a full http(s) image link" : null;
 
   function submit() {
     setTouched(true);
-    if (!form.name.trim() || !(Number(priceText) > 0) || urlErr) return;
+    if (!form.name.trim() || (!isShisha && !(Number(priceText) > 0)) || urlErr) return;
     // An emptied field is sent as null when editing, so the server clears it.
     const empty = item ? null : undefined;
     save.mutate(
@@ -205,7 +215,8 @@ function MenuItemSheet({
           name: form.name.trim(),
           description: form.description?.trim() || empty,
           imageUrl: form.imageUrl?.trim() || empty,
-          basePrice: Number(priceText),
+          basePrice: isShisha ? 0 : Number(priceText),
+          shishaTier: isShisha ? (form.shishaTier ?? "normal") : null,
         },
       },
       {
@@ -221,13 +232,13 @@ function MenuItemSheet({
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      title={item ? "Edit item" : "New menu item"}
-      description={item ? "Changes apply to new order lines only." : "It becomes available for new orders right away."}
+      title={item ? (item.categoryId === "shisha" ? "Edit flavor" : "Edit item") : isShisha ? "New shisha flavor" : "New menu item"}
+      description={item ? "Changes apply to items added from now on. Past orders keep their price." : "Staff can add it to orders right away."}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button variant="primary" loading={save.isPending} onClick={submit}>
-            {item ? "Save changes" : "Add item"}
+            {item ? "Save changes" : isShisha ? "Add flavor" : "Add item"}
           </Button>
         </>
       }
@@ -238,19 +249,34 @@ function MenuItemSheet({
             ariaLabel="Category"
             stretch
             value={form.categoryId}
-            onChange={(c) => setForm((f) => ({ ...f, categoryId: c }))}
+            onChange={(c) => setForm((f) => ({ ...f, categoryId: c, shishaTier: c === "shisha" ? (f.shishaTier ?? "normal") : null }))}
             options={CATS.map((c) => ({ value: c.value, label: c.short }))}
           />
         </Field>
         <Field label="Name" htmlFor="m-name" error={nameErr}>
           <Input id="m-name" value={form.name} aria-invalid={!!nameErr} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder={form.categoryId === "shisha" ? "e.g. Pineapple" : "e.g. Chicken Shawarma"} />
         </Field>
-        <Field label="Base price" htmlFor="m-price" error={priceErr} hint={form.categoryId === "shisha" ? "Default serving price when this flavor is the priciest in a mix." : "Default selling price; staff can adjust per order."}>
-          <div className="relative">
-            <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-medium text-ink-3">Rs</span>
-            <Input id="m-price" inputMode="numeric" className="tabular pl-11" aria-invalid={!!priceErr} value={priceText} onChange={(e) => setPriceText(e.target.value.replace(/[^\d]/g, ""))} placeholder="0" />
-          </div>
-        </Field>
+        {isShisha ? (
+          <Field
+            label="Shisha type"
+            hint={`A ${tiers.data?.find((t) => t.id === (form.shishaTier ?? "normal"))?.name ?? ""} shisha costs Rs ${formatNumber(tiers.data?.find((t) => t.id === (form.shishaTier ?? "normal"))?.price ?? 0)}. Flavors don't have their own price.`}
+          >
+            <Segmented
+              ariaLabel="Shisha type"
+              stretch
+              value={form.shishaTier ?? "normal"}
+              onChange={(t) => setForm((f) => ({ ...f, shishaTier: t }))}
+              options={(tiers.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
+            />
+          </Field>
+        ) : (
+          <Field label="Price" htmlFor="m-price" error={priceErr} hint="The usual price. Staff can still change it on an order.">
+            <div className="relative">
+              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-medium text-ink-3">Rs</span>
+              <Input id="m-price" inputMode="numeric" className="tabular pl-11" aria-invalid={!!priceErr} value={priceText} onChange={(e) => setPriceText(e.target.value.replace(/[^\d]/g, ""))} placeholder="0" />
+            </div>
+          </Field>
+        )}
         <Field label="Description (optional)" htmlFor="m-desc">
           <textarea
             id="m-desc"
@@ -272,12 +298,130 @@ function MenuItemSheet({
         <div className="flex items-center justify-between rounded-[16px] border border-line px-4 py-3.5">
           <div>
             <p className="text-sm font-medium">Available for new orders</p>
-            <p className="text-xs text-ink-3">Turn off when out of stock tonight.</p>
+            <p className="text-xs text-ink-3">Turn off when it runs out. Staff won&apos;t be able to add it until you turn it back on.</p>
           </div>
           <Switch checked={form.available} label="Available" onChange={(v) => setForm((f) => ({ ...f, available: v }))} />
         </div>
         <button type="submit" hidden />
       </form>
     </Sheet>
+  );
+}
+
+function TierBadge({ tier }: { tier?: ShishaTierId | null }) {
+  const premium = tier === "premium";
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium",
+        premium ? "bg-accent-soft text-accent-text" : "bg-surface-3 text-ink-2",
+      )}
+    >
+      {premium ? "Premium" : "Normal"}
+    </span>
+  );
+}
+
+/** The two shisha prices. Every shisha of a type costs the same, whatever the flavors. */
+function ShishaPrices() {
+  const tiers = useShishaTiers();
+  return (
+    <Panel className="p-4 sm:p-5">
+      <div className="mb-3.5 flex items-center gap-2">
+        <h2 className="text-[15px] font-semibold">Shisha prices</h2>
+        <HelpTip label="How shisha pricing works">
+          A shisha is priced by its type, not by its flavors. A customer can mix up to {MAX_FLAVORS} flavors, but they must all be the same type.
+          Changing a price here affects new orders only.
+        </HelpTip>
+      </div>
+      {tiers.isPending ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Skeleton className="h-[76px] rounded-[16px]" />
+          <Skeleton className="h-[76px] rounded-[16px]" />
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(tiers.data ?? []).map((t) => (
+            <TierPrice key={t.id} tier={t} />
+          ))}
+        </div>
+      )}
+      <p className="mt-3 text-[13px] text-ink-3">
+        Each flavor below is either Normal or Premium. One shisha can mix up to {MAX_FLAVORS} flavors of the same type.
+      </p>
+    </Panel>
+  );
+}
+
+function TierPrice({ tier }: { tier: ShishaTier }) {
+  const save = useSaveShishaTier();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(String(tier.price));
+  const valid = Number(text) > 0;
+
+  function commit() {
+    if (!valid) return;
+    const price = Number(text);
+    if (price === tier.price) return setEditing(false);
+    save.mutate(
+      { id: tier.id, patch: { price } },
+      {
+        onSuccess: (t) => {
+          setEditing(false);
+          toast.success(`${t.name} shisha is now Rs ${formatNumber(t.price)}`, { description: "New orders use this price." });
+        },
+      },
+    );
+  }
+
+  return (
+    <div className="flex min-h-[76px] items-center justify-between gap-3 rounded-[16px] border border-line bg-surface-2/60 px-4 py-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{tier.name} shisha</p>
+        <p className="text-xs text-ink-3">Updated {formatDateTime(tier.updatedAt)}</p>
+      </div>
+      {editing ? (
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            commit();
+          }}
+        >
+          <span className="relative">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-medium text-ink-3">Rs</span>
+            <input
+              autoFocus
+              inputMode="numeric"
+              aria-label={`${tier.name} shisha price`}
+              aria-invalid={!valid}
+              value={text}
+              onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ""))}
+              onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+              className="tabular h-10 w-28 rounded-full border border-accent bg-surface pl-8 pr-3 text-sm font-semibold shadow-[0_0_0_4px_var(--accent-soft)] outline-none aria-[invalid=true]:border-danger"
+            />
+          </span>
+          <Button type="submit" size="sm" variant="primary" loading={save.isPending} disabled={!valid}>
+            Save
+          </Button>
+        </form>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setText(String(tier.price));
+            setEditing(true);
+          }}
+          title={`Change the ${tier.name} shisha price`}
+          className="press flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-3.5 hover:border-line-strong"
+        >
+          <span className="tabular text-[17px] font-semibold">
+            <span className="mr-0.5 text-xs font-medium text-ink-3">Rs</span>
+            {formatNumber(tier.price)}
+          </span>
+          <PencilSimple weight="bold" className="size-3.5 text-ink-3" />
+        </button>
+      )}
+    </div>
   );
 }

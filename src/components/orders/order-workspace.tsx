@@ -1,17 +1,19 @@
 "use client";
 
-import { ArrowLeft, CaretUp, CheckCircle, Clock, Prohibit, Receipt, Wallet } from "@phosphor-icons/react";
+import { ArrowLeft, CaretUp, PencilSimple, CheckCircle, Clock, Prohibit, Receipt, Wallet } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Change, describe, EVENT_META, EventIcon } from "@/components/audit/event-row";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Money, Panel, Skeleton, StatusBadge } from "@/components/ui/data";
 import { useNow } from "@/components/ui/date";
 import { Segmented } from "@/components/ui/form";
-import { Dialog } from "@/components/ui/overlay";
+import { Dialog, HelpTip } from "@/components/ui/overlay";
+import { getClock } from "@/lib/business-day";
 import { cn } from "@/lib/cn";
 import {
+  clockLabel,
   formatBusinessDate,
   formatDateTime,
   formatElapsed,
@@ -20,11 +22,12 @@ import {
   formatTime,
 } from "@/lib/format";
 import { ease, fadeUp, staggerParent } from "@/lib/motion";
-import { useAudit, useOrder } from "@/lib/queries";
+import { useAudit, useOrder, useOrderAction } from "@/lib/queries";
 import type { Order } from "@/lib/types";
 import { CancelDialog } from "./cancel-dialog";
 import { CheckoutDialog } from "./checkout-dialog";
-import { MenuPicker } from "./menu-picker";
+import { MenuPicker, type AddItem } from "./menu-picker";
+import { customerInput, OrderDetailsFields } from "./order-details";
 import { TicketLines, TicketTotals } from "./ticket";
 
 export function OrderWorkspace({ id }: { id: string }) {
@@ -32,6 +35,8 @@ export function OrderWorkspace({ id }: { id: string }) {
   const [checkout, setCheckout] = useState(false);
   const [cancel, setCancel] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const action = useOrderAction(id);
+  const add: AddItem = (input, done) => action.mutate({ type: "add", input }, { onSuccess: () => done?.() });
 
   if (isPending) return <WorkspaceSkeleton />;
   if (error || !order)
@@ -61,7 +66,7 @@ export function OrderWorkspace({ id }: { id: string }) {
             </motion.div>
             <motion.div variants={fadeUp}>
               <Panel className="p-4 sm:p-6">
-                <MenuPicker order={order} />
+                <MenuPicker items={order.items} onAdd={add} adding={action.isPending} />
               </Panel>
             </motion.div>
           </div>
@@ -123,10 +128,24 @@ function OrderHeader({ order, onCancel }: { order: Order; onCancel: () => void }
           <h1 className="tabular text-[30px] font-semibold leading-none tracking-[-0.03em] sm:text-[34px]">#{order.number}</h1>
           <StatusBadge status={order.status} />
         </div>
+        {order.status === "running" && <RunningDetails order={order} />}
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 text-sm">
-          <Meta label="Customer" value={order.customerName ?? "Walk-in"} />
-          <Meta label="Table" value={order.tableNumber ?? "None"} />
-          <Meta label="Business date" value={formatBusinessDate(order.businessDate)} />
+          {order.status !== "running" && (
+            <>
+              <Meta label="Customer" value={order.customerName ?? "Walk-in"} />
+              <Meta label="Table" value={order.tableNumber ?? "None"} />
+            </>
+          )}
+          <Meta
+            label="Business date"
+            value={formatBusinessDate(order.businessDate)}
+            help={
+              <>
+                The working day this order counts towards in reports. The day starts at {clockLabel(getClock().startHour)}, so an order
+                taken at 1:00 AM still counts for the evening before.
+              </>
+            }
+          />
           <Meta
             label={order.status === "running" ? "Open for" : "Started"}
             value={order.status === "running" ? formatElapsed(order.createdAt, now) : formatDateTime(order.createdAt)}
@@ -134,19 +153,42 @@ function OrderHeader({ order, onCancel }: { order: Order; onCancel: () => void }
         </dl>
       </div>
       {order.status === "running" && (
-        <Button variant="danger-soft" icon={<Prohibit weight="bold" />} onClick={onCancel} className="self-start md:self-auto">
-          Cancel order
+        <Button
+          variant="danger-soft"
+          icon={<Prohibit weight="bold" />}
+          onClick={onCancel}
+          className="self-start md:self-auto"
+          title={order.items.length ? "Cancel if the customer left without paying" : "Nothing has been added, so the order is removed, not cancelled"}
+        >
+          {order.items.length ? "Cancel order" : "Discard order"}
         </Button>
       )}
     </header>
   );
 }
 
-function Meta({ label, value }: { label: string; value: string }) {
+function RunningDetails({ order }: { order: Order }) {
+  const action = useOrderAction(order.id);
   return (
-    <div className="flex items-baseline gap-1.5">
+    <div className="mt-4">
+      <OrderDetailsFields
+        orderId={order.id}
+        customerName={order.customerName ?? null}
+        table={order.tableNumber ?? null}
+        busy={action.isPending}
+        onCustomer={(w) => action.mutate({ type: "details", input: customerInput(w) })}
+        onTable={(t) => action.mutate({ type: "details", input: { tableNumber: t } })}
+      />
+    </div>
+  );
+}
+
+function Meta({ label, value, help }: { label: string; value: string; help?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-1.5">
       <dt className="text-ink-3">{label}</dt>
       <dd className="font-medium">{value}</dd>
+      {help && <HelpTip label={`What is ${label.toLowerCase()}?`}>{help}</HelpTip>}
     </div>
   );
 }
@@ -174,7 +216,7 @@ function TicketBody({ order, onCheckout, framed }: { order: Order; onCheckout: (
             { value: "activity", label: "Activity" },
           ]}
         />
-        <span className="text-xs text-ink-3">Tap a price to change it</span>
+        <span className="flex items-center gap-1 text-xs text-ink-3">Tap a price <PencilSimple weight="bold" className="size-3" /> to change it</span>
       </div>
       <div className={cn("scroll-thin min-h-[160px] flex-1 overflow-y-auto", framed ? "px-5" : "mt-2")}>
         <AnimatePresence mode="wait" initial={false}>

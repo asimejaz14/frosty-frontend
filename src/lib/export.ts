@@ -5,7 +5,7 @@
  */
 import { api } from "./api";
 import { businessDayBounds } from "./business-day";
-import { formatFullDateTime } from "./format";
+import { formatFullDateTime, lineLabel } from "./format";
 import type { AuditQuery, DateRange, OrderQuery } from "./types";
 
 export type ExportFormat = "csv" | "xlsx";
@@ -90,7 +90,7 @@ export function ordersTable(orders: Awaited<ReturnType<typeof api.orders.list>>,
       { header: "Status", width: 11, value: (o) => o.status },
       { header: "Payment status", width: 14, value: (o) => o.paymentStatus },
       { header: "Payment method", width: 14, value: (o) => o.payments[0]?.method },
-      { header: "Items", width: 48, value: (o) => o.items.map((i) => `${i.quantity} x ${i.kind === "shisha" ? `Shisha (${i.name})` : i.name}`).join("; ") },
+      { header: "Items", width: 48, value: (o) => o.items.map((i) => `${i.quantity} x ${lineLabel(i)}`).join("; ") },
       { header: "Subtotal (PKR)", width: 14, value: (o) => money(o.subtotal) },
       { header: "Total (PKR)", width: 13, value: (o) => money(o.total) },
       { header: "Completed", width: 22, value: (o) => (o.completedAt ? formatFullDateTime(o.completedAt) : "") },

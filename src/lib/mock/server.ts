@@ -30,16 +30,19 @@ import type {
   MenuItemInput,
   NewOrderInput,
   Order,
+  OrderDetailsInput,
   OrderQuery,
   PriceAdjustment,
   RangeReport,
   RankedEntry,
   Settings,
+  ShishaTier,
+  ShishaTierId,
   Staff,
   StaffInput,
   Totals,
 } from "../types";
-import { comboKeyOf, comboName, recalc } from "./rules";
+import { checkFlavors, comboKeyOf, comboName, recalc } from "./rules";
 import { createSeed, DB_VERSION, type MockDb } from "./seed";
 
 const STORAGE_KEY = "frosty-pos-mock-db";
@@ -307,20 +310,56 @@ export const settings = {
 /* Menu                                                                */
 /* ------------------------------------------------------------------ */
 
+const tierOf = (id?: ShishaTierId | null) => load().shishaTiers.find((t) => t.id === (id ?? "normal"));
+const tierPrice = (id?: ShishaTierId | null) => tierOf(id)?.price ?? 0;
+const tierName = (id?: ShishaTierId | null) => tierOf(id)?.name ?? "Normal";
+
 export const menu = {
   categories() {
     return load().categories;
   },
+  /** Shisha flavors carry their type's current price as basePrice. */
   list() {
-    return load().menu;
+    const db = load();
+    return db.menu.map((m) => (m.categoryId === "shisha" ? { ...m, basePrice: tierPrice(m.shishaTier) } : m));
+  },
+  shishaTiers() {
+    return load().shishaTiers;
+  },
+  updateShishaTier(id: ShishaTierId, patch: { name?: string; price?: number }): ShishaTier {
+    const tier = load().shishaTiers.find((t) => t.id === id);
+    if (!tier) throw new ApiError("Shisha type not found", 404);
+    if (patch.name !== undefined && !patch.name.trim()) throw new ApiError("Name is required");
+    if (patch.price !== undefined && !(Number.isInteger(patch.price) && patch.price > 0)) throw new ApiError("Price must be greater than zero");
+    const changes: string[][] = [];
+    if (patch.name !== undefined && patch.name.trim() !== tier.name) changes.push(["name", tier.name, patch.name.trim()]);
+    if (patch.price !== undefined && patch.price !== tier.price) changes.push(["price", String(tier.price), String(patch.price)]);
+    if (!changes.length) return tier;
+    audit({
+      type: "menu.updated", entity: "shisha_tier", entityId: tier.id, entityLabel: `${tier.name} shisha`,
+      prev: changes.map(([k, p]) => `${k}: ${p}`).join(", "),
+      next: changes.map(([k, , n]) => `${k}: ${n}`).join(", "),
+    });
+    if (patch.name !== undefined) tier.name = patch.name.trim();
+    if (patch.price !== undefined) tier.price = patch.price;
+    tier.updatedAt = nowIso();
+    persist();
+    return tier;
   },
   create(input: MenuItemInput): MenuItem {
     if (!input.name.trim()) throw new ApiError("Name is required");
-    if (!(input.basePrice > 0)) throw new ApiError("Price must be greater than zero");
+    const shisha = input.categoryId === "shisha";
+    if (shisha && !input.shishaTier) throw new ApiError("Choose Normal or Premium for this flavor");
+    if (!shisha && !(input.basePrice > 0)) throw new ApiError("Price must be greater than zero");
     const at = nowIso();
-    const item: MenuItem = { id: nextId("itm"), ...input, name: input.name.trim(), createdAt: at, updatedAt: at };
+    const item: MenuItem = {
+      id: nextId("itm"), ...input, name: input.name.trim(),
+      basePrice: shisha ? tierPrice(input.shishaTier) : input.basePrice,
+      shishaTier: shisha ? input.shishaTier : null,
+      createdAt: at, updatedAt: at,
+    };
     load().menu.push(item);
-    audit({ type: "menu.created", entity: "menu_item", entityId: item.id, entityLabel: item.name, next: String(item.basePrice) });
+    audit({ type: "menu.created", entity: "menu_item", entityId: item.id, entityLabel: item.name, next: shisha ? `${tierName(item.shishaTier)} flavor` : String(item.basePrice) });
     persist();
     return item;
   },
@@ -328,7 +367,11 @@ export const menu = {
     const item = load().menu.find((m) => m.id === id);
     if (!item) throw new ApiError("Menu item not found", 404);
     if (patch.name !== undefined && !patch.name.trim()) throw new ApiError("Name is required");
-    if (patch.basePrice !== undefined && !(patch.basePrice > 0)) throw new ApiError("Price must be greater than zero");
+    const shisha = (patch.categoryId ?? item.categoryId) === "shisha";
+    patch = { ...patch };
+    if (shisha) delete patch.basePrice;
+    else if (patch.basePrice !== undefined && !(patch.basePrice > 0)) throw new ApiError("Price must be greater than zero");
+    if (shisha && patch.shishaTier === null) throw new ApiError("Choose Normal or Premium for this flavor");
     const keys = (Object.keys(patch) as (keyof MenuItemInput)[]).filter((k) => patch[k] !== undefined && (patch[k] ?? null) !== (item[k] ?? null));
     if (!keys.length) return item;
     audit({
@@ -452,6 +495,48 @@ export const orders = {
     persist();
     return o;
   },
+  update(orderId: string, input: OrderDetailsInput): Order {
+    const o = findOrder(orderId);
+    assertRunning(o);
+    const label = (x: { customerName?: string; tableNumber?: string }) =>
+      [x.customerName, x.tableNumber && `Table ${x.tableNumber}`].filter(Boolean).join(", ") || "None";
+    const before = { customerName: o.customerName, tableNumber: o.tableNumber };
+
+    let customer: Customer | null | undefined;
+    if (input.newCustomerName?.trim()) customer = null; // created below, after validation
+    else if (input.customerId === null) customer = null;
+    else if (input.customerId) {
+      customer = load().customers.find((c) => c.id === input.customerId);
+      if (!customer) throw new ApiError("Selected customer no longer exists", 404);
+    }
+    const table = input.tableNumber === undefined ? o.tableNumber : input.tableNumber?.trim() || undefined;
+    const hasCustomer = input.newCustomerName?.trim() ? true : customer === undefined ? !!o.customerId : !!customer;
+    if (!hasCustomer && !table) throw new ApiError("Enter a customer name or a table number");
+
+    if (input.newCustomerName?.trim()) customer = customers.create(input.newCustomerName);
+    if (customer !== undefined) {
+      o.customerId = customer?.id;
+      o.customerName = customer?.name;
+    }
+    o.tableNumber = table;
+    const prev = label(before);
+    const next = label(o);
+    if (prev === next) return o;
+    o.updatedAt = nowIso();
+    audit({ type: "order.updated", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev, next });
+    persist();
+    return o;
+  },
+  discard(orderId: string): void {
+    const o = findOrder(orderId);
+    assertRunning(o);
+    if (o.items.length || o.payments.length)
+      throw new ApiError("Only an order with no items can be discarded. Cancel it instead", 409);
+    const db = load();
+    db.orders = db.orders.filter((x) => x.id !== o.id);
+    audit({ type: "order.discarded", entity: "order", entityId: o.id, entityLabel: `#${o.number}` });
+    persist();
+  },
   addItem(orderId: string, input: AddItemInput): Order {
     const o = findOrder(orderId);
     assertRunning(o);
@@ -478,28 +563,35 @@ export const orders = {
         audit({ type: "item.added", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, next: `${input.quantity} × ${m.name}` });
       }
     } else {
-      const fl = input.flavorIds.map((fid) => load().menu.find((m) => m.id === fid && m.categoryId === "shisha"));
+      const ids = [...new Set(input.flavorIds)];
+      const fl = ids.map((fid) => load().menu.find((m) => m.id === fid && m.categoryId === "shisha"));
       if (!fl.length || fl.some((f) => !f)) throw new ApiError("Choose at least one valid flavor");
-      if (!(input.unitPrice > 0)) throw new ApiError("Shisha price must be greater than zero");
       const flavors = fl as MenuItem[];
+      const off = flavors.find((f) => !f.available);
+      if (off) throw new ApiError(`${off.name} is marked unavailable`);
+      const check = checkFlavors(flavors);
+      if ("error" in check) throw new ApiError(check.error);
+      const basePrice = tierPrice(check.tier);
+      const unitPrice = input.unitPrice ?? basePrice;
+      if (!(unitPrice >= 0)) throw new ApiError("Price cannot be negative");
       const key = comboKeyOf(flavors.map((f) => f.id));
       const name = comboName(flavors.map((f) => f.name));
-      line = o.items.find((i) => i.kind === "shisha" && i.comboKey === key && i.unitPrice === input.unitPrice);
+      const label = `${tierName(check.tier)} shisha: ${name}`;
+      line = o.items.find((i) => i.kind === "shisha" && i.comboKey === key && i.shishaTier === check.tier && i.unitPrice === unitPrice);
       if (line) {
         const prev = line.quantity;
         line.quantity += input.quantity;
-        audit({ type: "item.quantity_changed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: String(prev), next: String(line.quantity), details: `Shisha: ${name}` });
+        audit({ type: "item.quantity_changed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: String(prev), next: String(line.quantity), details: label });
       } else {
-        const basePrice = Math.max(...flavors.map((f) => f.basePrice));
         line = {
           id: nextId("li"), orderId: o.id, kind: "shisha", category: "shisha", name, basePrice,
-          unitPrice: input.unitPrice, quantity: input.quantity, lineTotal: 0, addedAt: at, comboKey: key,
+          unitPrice, quantity: input.quantity, lineTotal: 0, addedAt: at, comboKey: key, shishaTier: check.tier,
           flavors: flavors.map((f) => ({ id: nextId("fs"), flavorId: f.id, flavorName: f.name })),
         };
         o.items.push(line);
-        audit({ type: "item.added", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, next: `${input.quantity} × Shisha: ${name}` });
-        if (input.unitPrice !== basePrice)
-          audit({ type: "item.price_changed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: String(basePrice), next: String(input.unitPrice), details: `Shisha: ${name}` });
+        audit({ type: "item.added", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, next: `${input.quantity} × ${label}` });
+        if (unitPrice !== basePrice)
+          audit({ type: "item.price_changed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: String(basePrice), next: String(unitPrice), details: label });
       }
     }
     o.updatedAt = at;

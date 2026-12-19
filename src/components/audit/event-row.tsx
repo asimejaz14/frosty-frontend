@@ -18,6 +18,8 @@ import {
   Tag,
   UserPlus,
   UserSwitch,
+  PencilSimple,
+  Trash,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/format";
@@ -32,10 +34,12 @@ export const EVENT_META: Record<AuditEventType, { label: string; icon: Icon; ton
   "payment.recorded": { label: "Payment recorded", icon: CurrencyCircleDollar, tone: "text-success bg-success-soft" },
   "order.completed": { label: "Order completed", icon: CheckCircle, tone: "text-success bg-success-soft" },
   "order.cancelled": { label: "Order cancelled", icon: Prohibit, tone: "text-danger bg-danger-soft" },
+  "order.updated": { label: "Customer or table changed", icon: PencilSimple, tone: "text-ink-2 bg-surface-3" },
+  "order.discarded": { label: "Empty order discarded", icon: Trash, tone: "text-ink-2 bg-surface-3" },
   "customer.created": { label: "Customer created", icon: UserPlus, tone: "text-ink-2 bg-surface-3" },
   "customer.updated": { label: "Customer updated", icon: UserSwitch, tone: "text-ink-2 bg-surface-3" },
   "menu.created": { label: "Menu item created", icon: ForkKnife, tone: "text-ink-2 bg-surface-3" },
-  "menu.updated": { label: "Menu item updated", icon: ForkKnife, tone: "text-ink-2 bg-surface-3" },
+  "menu.updated": { label: "Menu updated", icon: ForkKnife, tone: "text-ink-2 bg-surface-3" },
   "settings.updated": { label: "Settings updated", icon: GearSix, tone: "text-ink-2 bg-surface-3" },
   "auth.signed_in": { label: "Signed in", icon: SignIn, tone: "text-ink-2 bg-surface-3" },
   "auth.signed_out": { label: "Signed out", icon: SignOut, tone: "text-ink-2 bg-surface-3" },
@@ -67,6 +71,10 @@ export function describe(e: AuditEvent): { main: string; change?: [string | unde
       };
     case "order.completed":
       return { main: "" };
+    case "order.updated":
+      return { main: "", change: [e.prev, e.next] };
+    case "order.discarded":
+      return { main: "Removed before anything was added" };
     case "order.cancelled":
       return { main: e.details ? `Reason: ${e.details}` : "No reason given" };
     case "customer.created":

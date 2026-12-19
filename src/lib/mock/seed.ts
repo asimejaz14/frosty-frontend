@@ -18,9 +18,11 @@ import type {
   OrderItem,
   PaymentMethod,
   Settings,
+  ShishaTier,
+  ShishaTierId,
   Staff,
 } from "../types";
-import { comboKeyOf, comboName, recalc, shishaPriceFor } from "./rules";
+import { comboKeyOf, comboName, MAX_FLAVORS, recalc } from "./rules";
 
 export interface MockDb {
   version: number;
@@ -28,6 +30,7 @@ export interface MockDb {
   staff: Staff[];
   categories: MenuCategory[];
   menu: MenuItem[];
+  shishaTiers: ShishaTier[];
   customers: Customer[];
   orders: Order[];
   audit: AuditEvent[];
@@ -38,7 +41,11 @@ export interface MockDb {
   failedLogins: Record<string, { count: number; lockedUntil?: string }>;
 }
 
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
+
+/** Shisha is priced by type. Flavors listed in PREMIUM are Premium; the rest Normal. */
+const TIER_PRICES: Record<ShishaTierId, number> = { normal: 2000, premium: 2400 };
+const PREMIUM = new Set(["Blueberry", "Peach", "Kiwi", "Mango Ice"]);
 
 /** Demo password for every seeded account (mock mode only). */
 export const DEMO_PASSWORD = "frosty-demo";
@@ -95,8 +102,8 @@ const MENU: [CategoryId, string, number, string?][] = [
   ["shisha", "Lemon Mint", 1800],
   ["shisha", "Peach", 2000],
   ["shisha", "Gum Mint", 1800],
-  ["shisha", "Kiwi", 2200, "Premium flavor"],
-  ["shisha", "Mango Ice", 2200, "Premium flavor"],
+  ["shisha", "Kiwi", 0],
+  ["shisha", "Mango Ice", 0],
 ];
 
 const NAMES = [
@@ -147,19 +154,28 @@ export function createSeed(now = new Date()): MockDb {
   const categories: MenuCategory[] = [
     { id: "food", name: "Food", active: true },
     { id: "beverage", name: "Drinks & Beverages", active: true },
-    { id: "shisha", name: "Shisha Flavors", active: true },
+    { id: "shisha", name: "Shisha", active: true },
   ];
 
-  const menu: MenuItem[] = MENU.map(([categoryId, name, basePrice, description]) => ({
-    id: id("itm"),
-    categoryId,
-    name,
-    description,
-    basePrice,
-    available: !(name === "Pizza Fries" || name === "Kiwi"),
-    createdAt: seedOrigin,
-    updatedAt: seedOrigin,
-  }));
+  const shishaTiers: ShishaTier[] = [
+    { id: "normal", name: "Normal", price: TIER_PRICES.normal, updatedAt: seedOrigin },
+    { id: "premium", name: "Premium", price: TIER_PRICES.premium, updatedAt: seedOrigin },
+  ];
+
+  const menu: MenuItem[] = MENU.map(([categoryId, name, basePrice, description]) => {
+    const tier: ShishaTierId | null = categoryId === "shisha" ? (PREMIUM.has(name) ? "premium" : "normal") : null;
+    return {
+      id: id("itm"),
+      categoryId,
+      name,
+      description: description ?? null,
+      basePrice: tier ? TIER_PRICES[tier] : basePrice,
+      shishaTier: tier,
+      available: !(name === "Pizza Fries" || name === "Kiwi"),
+      createdAt: seedOrigin,
+      updatedAt: seedOrigin,
+    };
+  });
   const food = menu.filter((m) => m.categoryId === "food");
   const drinks = menu.filter((m) => m.categoryId === "beverage");
   const flavors = menu.filter((m) => m.categoryId === "shisha");
@@ -256,15 +272,17 @@ export function createSeed(now = new Date()): MockDb {
       // Shishas
       const shishaCount = rand() < 0.78 ? (rand() < 0.3 ? 2 : 1) + (rand() < 0.08 ? 1 : 0) : 0;
       for (let s = 0; s < shishaCount; s++) {
-        const k = rand() < 0.45 ? 1 : rand() < 0.85 ? 2 : 3;
+        const tier: ShishaTierId = rand() < 0.3 ? "premium" : "normal";
+        const pool = flavors.filter((f) => f.shishaTier === tier);
+        const k = Math.min(pool.length, MAX_FLAVORS, rand() < 0.45 ? 1 : rand() < 0.85 ? 2 : 3);
         const chosen = new Set<(typeof flavors)[number]>();
-        while (chosen.size < k) chosen.add(weighted(flavors, (f) => FLAVOR_POPULARITY[f.name] ?? 1));
+        while (chosen.size < k) chosen.add(weighted(pool, (f) => FLAVOR_POPULARITY[f.name] ?? 1));
         const sel = [...chosen].map((f) => ({ id: id("fs"), flavorId: f.id, flavorName: f.name }));
-        const basePrice = shishaPriceFor([...chosen]);
+        const basePrice = TIER_PRICES[tier];
         const adjusted = rand() < 0.1 ? basePrice - pick([100, 200, 300]) : basePrice;
         addLine({
           kind: "shisha", category: "shisha", name: comboName(sel.map((x) => x.flavorName)),
-          basePrice, unitPrice: adjusted, quantity: 1, flavors: sel, comboKey: comboKeyOf(sel.map((x) => x.flavorId)),
+          basePrice, unitPrice: adjusted, quantity: 1, flavors: sel, comboKey: comboKeyOf(sel.map((x) => x.flavorId)), shishaTier: tier,
         });
       }
       // Drinks
@@ -351,6 +369,7 @@ export function createSeed(now = new Date()): MockDb {
     staff: STAFF,
     categories,
     menu,
+    shishaTiers,
     customers: customers.map((c) => ({ id: c.id, name: c.name, createdAt: c.createdAt, updatedAt: c.updatedAt })),
     orders,
     audit,

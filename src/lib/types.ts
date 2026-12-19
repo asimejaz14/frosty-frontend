@@ -12,12 +12,30 @@ export interface MenuCategory {
   active: boolean;
 }
 
+/**
+ * Shisha is priced by type, not by flavor: every Normal shisha costs the
+ * Normal price, every Premium shisha the Premium price.
+ */
+export type ShishaTierId = "normal" | "premium";
+
+export interface ShishaTier {
+  id: ShishaTierId;
+  /** "Normal", "Premium". */
+  name: string;
+  /** Price of one shisha of this type, in whole rupees. */
+  price: number;
+  updatedAt: string;
+}
+
 export interface MenuItem {
   id: string;
   categoryId: CategoryId;
   name: string;
   description?: string | null;
+  /** Food and drinks: the item price. Shisha flavors: the current price of their type (read-only). */
   basePrice: number;
+  /** Shisha flavors only: which type the flavor belongs to. */
+  shishaTier?: ShishaTierId | null;
   available: boolean;
   imageUrl?: string | null;
   createdAt: string;
@@ -64,6 +82,8 @@ export interface OrderItem {
   flavors?: FlavorSelection[];
   /** Normalised flavor-combination key, order independent. */
   comboKey?: string;
+  /** Shisha lines only: the type the shisha was sold as. */
+  shishaTier?: ShishaTierId | null;
   addedAt: string;
 }
 
@@ -110,6 +130,8 @@ export type AuditEventType =
   | "payment.recorded"
   | "order.completed"
   | "order.cancelled"
+  | "order.updated"
+  | "order.discarded"
   | "customer.created"
   | "customer.updated"
   | "menu.created"
@@ -125,7 +147,7 @@ export type AuditEventType =
 export interface AuditEvent {
   id: string;
   type: AuditEventType;
-  entity: "order" | "customer" | "menu_item" | "settings" | "staff";
+  entity: "order" | "customer" | "menu_item" | "shisha_tier" | "settings" | "staff";
   entityId: string;
   /** Human label such as "#1042" or a customer name. */
   entityLabel: string;
@@ -213,9 +235,21 @@ export interface NewOrderInput {
   tableNumber?: string;
 }
 
+/**
+ * Change who an order is for. Leave a field out to keep it; send `null` to
+ * clear it. The order must still have a customer or a table afterwards.
+ */
+export interface OrderDetailsInput {
+  customerId?: string | null;
+  /** Creates a new customer and links it (no duplicate check, by design). */
+  newCustomerName?: string;
+  tableNumber?: string | null;
+}
+
 export type AddItemInput =
   | { kind: "menu"; menuItemId: string; quantity: number; unitPrice?: number }
-  | { kind: "shisha"; flavorIds: string[]; quantity: number; unitPrice: number };
+  /** 1 to 3 flavors, all of the same type. unitPrice defaults to that type's price. */
+  | { kind: "shisha"; flavorIds: string[]; quantity: number; unitPrice?: number };
 
 export interface CheckoutInput {
   method: PaymentMethod;
@@ -231,6 +265,8 @@ export interface MenuItemInput {
   available: boolean;
   /** `null` clears it on update; leaving it out keeps the current value. */
   imageUrl?: string | null;
+  /** Required for shisha flavors; their price comes from the type, so basePrice is ignored. */
+  shishaTier?: ShishaTierId | null;
 }
 
 export interface AuditQuery {

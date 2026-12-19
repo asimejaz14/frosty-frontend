@@ -53,7 +53,7 @@ export function CheckoutDialog({ order, open, onOpenChange }: { order: Order; op
       open={open}
       onOpenChange={onOpenChange}
       title={`Take payment, order #${order.number}`}
-      description="Payments are recorded manually. No card or gateway is charged."
+      description="Take the money from the customer first, then record it here. This app doesn't charge cards."
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -80,7 +80,7 @@ export function CheckoutDialog({ order, open, onOpenChange }: { order: Order; op
             {(
               [
                 ["cash", "Cash", "Counted at the till", MoneyIcon],
-                ["online", "Online", "Bank transfer or wallet", DeviceMobile],
+                ["online", "Online", "Bank transfer, Easypaisa, JazzCash", DeviceMobile],
               ] as const
             ).map(([m, label, sub, Icon]) => {
               const on = method === m;
@@ -192,7 +192,7 @@ export function CheckoutDialog({ order, open, onOpenChange }: { order: Order; op
             <span className="block text-sm font-semibold">
               {method === "cash" ? `I received Rs ${formatNumber(received)} in cash` : `Online payment of Rs ${formatNumber(order.total)} has arrived`}
             </span>
-            <span className="block text-xs text-ink-2">Required before the order can be completed.</span>
+            <span className="block text-xs text-ink-2">Tick this once the money is in hand. The order can&apos;t be completed without it.</span>
           </span>
         </button>
       </div>

@@ -13,7 +13,7 @@ import { SearchInput, Segmented } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/cn";
 import { ordersTable } from "@/lib/export";
-import { formatBusinessDateShort, formatRange, formatTime } from "@/lib/format";
+import { formatBusinessDateShort, formatRange, formatTime, lineLabel } from "@/lib/format";
 import { ease } from "@/lib/motion";
 import { useOrders } from "@/lib/queries";
 import type { Order, OrderStatus, PaymentMethod } from "@/lib/types";
@@ -23,7 +23,7 @@ const PAGE = 40;
 
 function itemSummary(o: Order) {
   if (!o.items.length) return "No items";
-  return o.items.map((i) => `${i.quantity > 1 ? `${i.quantity}× ` : ""}${i.kind === "shisha" ? `Shisha ${i.name}` : i.name}`).join(", ");
+  return o.items.map((i) => `${i.quantity > 1 ? `${i.quantity}× ` : ""}${lineLabel(i)}`).join(", ");
 }
 
 export function OrdersView() {

@@ -2,9 +2,9 @@
 
 import * as RD from "@radix-ui/react-dialog";
 import * as RP from "@radix-ui/react-popover";
-import { X } from "@phosphor-icons/react";
+import { Question, X } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { ease } from "@/lib/motion";
 import { IconButton } from "./button";
@@ -215,5 +215,37 @@ export function Popover({
         )}
       </AnimatePresence>
     </RP.Root>
+  );
+}
+
+/**
+ * A small "?" next to a label. Tapping it explains the term in plain words;
+ * works on touch screens, where hover tooltips don't.
+ */
+export function HelpTip({ children, label = "What is this?", className }: { children: ReactNode; label?: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      align="start"
+      className="max-w-[280px] p-3.5 text-[13px] leading-relaxed text-ink-2"
+      trigger={
+        <button
+          type="button"
+          aria-label={label}
+          title={label}
+          className={cn(
+            "press inline-flex size-[22px] shrink-0 items-center justify-center rounded-full border border-line-strong text-ink-3 transition-colors hover:border-ink/30 hover:text-ink",
+            open && "border-ink/30 text-ink",
+            className,
+          )}
+        >
+          <Question weight="bold" className="size-3" />
+        </button>
+      }
+    >
+      {children}
+    </Popover>
   );
 }

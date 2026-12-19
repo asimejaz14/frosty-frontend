@@ -215,13 +215,11 @@ function SignedInShell({ children }: { children: ReactNode }) {
               </span>
             </Link>
             <UserMenu />
-            {pathname !== "/" && (
-              <span className="ml-2 hidden sm:block">
-                <Button variant="accent" icon={<Plus weight="bold" />} onClick={openNewOrder}>
-                  New order
-                </Button>
-              </span>
-            )}
+            <span className="ml-2 hidden sm:block">
+              <Button variant="accent" icon={<Plus weight="bold" />} onClick={openNewOrder} title="Start a new order for a customer or table">
+                New order
+              </Button>
+            </span>
           </div>
         </div>
       </header>

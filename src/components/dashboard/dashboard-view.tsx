@@ -1,12 +1,11 @@
 "use client";
 
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Armchair, CoffeeBean, Plus, Receipt } from "@phosphor-icons/react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Armchair, CoffeeBean, Receipt } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { HourlyBars, RankBars } from "@/components/charts";
-import { useNewOrder } from "@/components/shell/new-order";
-import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/overlay";
 import { AnimatedNumber, EmptyState, Money, Panel, PanelHeader, Skeleton } from "@/components/ui/data";
 import { DayStepper, useNow, useToday } from "@/components/ui/date";
 import { SearchInput, Segmented } from "@/components/ui/form";
@@ -31,7 +30,6 @@ export function DashboardView() {
   const { data, isPending } = useDashboard(date ?? "");
   const me = useMe();
   const now = useNow(30_000);
-  const { openNewOrder } = useNewOrder();
   const isToday = date === today;
 
   return (
@@ -55,9 +53,6 @@ export function DashboardView() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {date && today && <DayStepper value={date} onChange={setDate} max={today} />}
-          <Button variant="accent" size="lg" icon={<Plus weight="bold" />} onClick={openNewOrder} className="shadow-md">
-            New order
-          </Button>
         </div>
       </motion.header>
 
@@ -154,7 +149,13 @@ function RevenueTile({ data, loading, isToday }: { data?: DashboardData; loading
       <div aria-hidden className="pointer-events-none absolute -bottom-24 -right-16 size-64 rounded-full bg-accent/25 blur-3xl" />
       <div className="relative flex h-full flex-col">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-inverse-ink-2">{isToday ? "Collected today" : "Collected"}</h2>
+          <h2 className="flex items-center gap-1.5 text-sm font-medium text-inverse-ink-2">
+            {isToday ? "Collected today" : "Collected"}
+            <HelpTip label="What counts as collected?" className="border-inverse-ink-2/40 text-inverse-ink-2 hover:border-inverse-ink-2 hover:text-inverse-ink">
+              Money from orders that are paid and completed. Running and cancelled orders don&apos;t count. The day runs from{" "}
+              {clockLabel(getClock().startHour)} to {clockLabel(getClock().startHour)} the next morning.
+            </HelpTip>
+          </h2>
           {t && data && <Delta now={t.revenue} before={data.previous.revenue} label={isToday ? "vs this time yesterday" : "vs previous day"} />}
         </div>
         <div className="mt-6 min-h-[64px]">
@@ -275,7 +276,7 @@ function RunningBoard({ orders, loading, now }: { orders?: Order[]; loading: boo
             )}
           </span>
         }
-        subtitle="Open tickets, oldest first"
+        subtitle="Orders still waiting for payment, oldest first"
         action={
           <Link href="/orders?status=running" className="group flex items-center gap-1 text-sm font-medium text-ink-2 hover:text-ink">
             All orders

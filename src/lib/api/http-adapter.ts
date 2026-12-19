@@ -167,6 +167,8 @@ export const httpAdapter: PosApi = {
     list: () => request("GET", "/menu/items"),
     create: (input) => request("POST", "/menu/items", input),
     update: (id, patch) => request("PATCH", `/menu/items/${id}`, patch),
+    shishaTiers: () => request("GET", "/menu/shisha-tiers"),
+    updateShishaTier: (id, patch) => request("PATCH", `/menu/shisha-tiers/${id}`, patch),
   },
   customers: {
     list: (search) => request("GET", "/customers", undefined, { query: { search } }),
@@ -180,6 +182,8 @@ export const httpAdapter: PosApi = {
       }),
     get: (id) => request("GET", `/orders/${id}`),
     create: (input) => request("POST", "/orders", input, { idempotent: true }),
+    update: (id, input) => request("PATCH", `/orders/${id}`, input),
+    discard: (id) => request("DELETE", `/orders/${id}`),
     addItem: (id, input) => request("POST", `/orders/${id}/items`, input, { idempotent: true }),
     setQuantity: (id, line, quantity) => request("PATCH", `/orders/${id}/items/${line}`, { quantity }),
     setPrice: (id, line, unitPrice) => request("PATCH", `/orders/${id}/items/${line}`, { unitPrice }),
