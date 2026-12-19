@@ -114,12 +114,18 @@ export type AuditEventType =
   | "customer.updated"
   | "menu.created"
   | "menu.updated"
-  | "settings.updated";
+  | "settings.updated"
+  | "auth.signed_in"
+  | "auth.signed_out"
+  | "auth.password_changed"
+  | "staff.created"
+  | "staff.updated"
+  | "staff.password_reset";
 
 export interface AuditEvent {
   id: string;
   type: AuditEventType;
-  entity: "order" | "customer" | "menu_item" | "settings";
+  entity: "order" | "customer" | "menu_item" | "settings" | "staff";
   entityId: string;
   /** Human label such as "#1042" or a customer name. */
   entityLabel: string;
@@ -131,10 +137,45 @@ export interface AuditEvent {
   details?: string;
 }
 
+/** A person who can sign in. There is a single role in this release. */
 export interface Staff {
   id: string;
   name: string;
   initials: string;
+  /** Unique, lowercase sign-in name. */
+  username: string;
+  /** Inactive accounts cannot sign in; their history stays attributed. */
+  active: boolean;
+  createdAt: string;
+  lastSignInAt?: string;
+}
+
+/* ---------- Auth ---------- */
+
+export interface LoginInput {
+  username: string;
+  password: string;
+  /** Longer-lived session on a trusted till (30 days instead of one shift). */
+  remember?: boolean;
+}
+
+export interface AuthSession {
+  token: string;
+  expiresAt: string;
+  user: Staff;
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface StaffInput {
+  name: string;
+  username: string;
+  /** Required when creating; ignored on update (use reset password). */
+  password?: string;
+  active?: boolean;
 }
 
 export interface Settings {
@@ -187,6 +228,7 @@ export interface MenuItemInput {
 export interface AuditQuery {
   search?: string;
   type?: AuditEventType | "all";
+  types?: AuditEventType[];
   range?: DateRange;
   orderId?: string;
 }

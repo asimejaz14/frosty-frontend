@@ -1,0 +1,156 @@
+/*
+ * ===========================================================================
+ *  FROSTY TERRACE COLOR PALETTE
+ * ===========================================================================
+ *  This is the only file that defines colors. Change a value here and every
+ *  screen, chart, button, badge, shadow and the browser bar follows, in both
+ *  themes. Components never hard-code a color; they use the names below
+ *  (as Tailwind classes such as `bg-surface`, `text-ink-2`, `border-line`,
+ *  `bg-accent`, or as `var(--name)` in inline styles and SVG).
+ *
+ *  :root  = light theme      .dark = dark theme
+ *
+ *  To add a new color: add it to both blocks, then map it in the
+ *  `@theme inline` block at the bottom so it becomes a Tailwind class.
+ * ===========================================================================
+ */
+
+:root {
+  /* Page and surfaces, back to front */
+  --bg: #eff1ee; /* page background (also the mobile browser bar) */
+  --surface: #fbfcfa; /* cards, panels, inputs */
+  --surface-2: #f4f5f3; /* subtle fills, table headers, hover */
+  --surface-3: #e9ebe7; /* tracks, empty chart rings */
+
+  /* Text */
+  --ink: #141716; /* primary text, primary buttons */
+  --ink-2: #555b58; /* secondary text */
+  --ink-3: #6f7572; /* labels, hints, timestamps */
+
+  /* Borders */
+  --line: #e1e4df;
+  --line-strong: #cfd3cd;
+
+  /* Brand accent (ember): New order, Take payment, live data, adjusted prices */
+  --accent: #e2552a;
+  --accent-hover: #cf4a21;
+  --accent-ink: #fffaf7; /* text on accent */
+  --accent-soft: #fbe8e0; /* tinted backgrounds, focus glow */
+  --accent-text: #b03c15; /* accent used as text on light surfaces */
+
+  /* Status */
+  --success: #18805a; /* completed, paid, positive change */
+  --success-soft: #e0f2e9;
+  --danger: #c83737; /* cancelled, errors, destructive actions */
+  --danger-soft: #fae5e4;
+  --warning: #a86a12; /* running orders past cutoff, cautions */
+  --warning-soft: #f8eed8;
+
+  /* Inverse tile (the dark revenue card in light mode, light in dark mode) */
+  --inverse: #161a19;
+  --inverse-2: #232826;
+  --inverse-ink: #eef0ec;
+  --inverse-ink-2: #9da49f;
+
+  /* Charts and details */
+  --hatch: #cdd2cb; /* diagonal stripes on past / secondary chart bars */
+  --focus: color-mix(in oklab, var(--accent) 55%, transparent); /* keyboard focus ring */
+  --highlight: rgb(255 255 255 / 0.18); /* top edge sheen on accent buttons */
+
+  /* Overlays behind dialogs and side sheets */
+  --scrim: hsl(150 10% 6% / 0.42);
+  --scrim-soft: hsl(150 10% 6% / 0.32);
+
+  /* Customer avatars: hue comes from the name, these set saturation/lightness */
+  --avatar-bg: 18% 50% / 0.16;
+  --avatar-ink: 24% 32%;
+
+  /* Shadow tint as "H S% L%" (shadows are tinted, never pure black) */
+  --shadow-color: 150 10% 20%;
+  --shadow-sm: 0 1px 2px hsl(var(--shadow-color) / 0.06), 0 1px 1px hsl(var(--shadow-color) / 0.04);
+  --shadow-md: 0 1px 2px hsl(var(--shadow-color) / 0.05), 0 6px 16px -4px hsl(var(--shadow-color) / 0.12);
+  --shadow-lg: 0 2px 4px hsl(var(--shadow-color) / 0.05), 0 12px 32px -8px hsl(var(--shadow-color) / 0.2),
+    0 32px 64px -24px hsl(var(--shadow-color) / 0.22);
+}
+
+.dark {
+  --bg: #0c0e0d;
+  --surface: #141716;
+  --surface-2: #191c1b;
+  --surface-3: #212523;
+
+  --ink: #eceee9;
+  --ink-2: #a5aba7;
+  --ink-3: #868c88;
+
+  --line: #242826;
+  --line-strong: #323734;
+
+  --accent: #ee6638;
+  --accent-hover: #f47a4f;
+  --accent-ink: #1a0b05;
+  --accent-soft: rgb(238 102 56 / 0.14);
+  --accent-text: #ff9a73;
+
+  --success: #46c08c;
+  --success-soft: rgb(70 192 140 / 0.13);
+  --danger: #f06a64;
+  --danger-soft: rgb(240 106 100 / 0.13);
+  --warning: #e6ac4c;
+  --warning-soft: rgb(230 172 76 / 0.13);
+
+  --inverse: #e9ece7;
+  --inverse-2: #d9ddd6;
+  --inverse-ink: #121514;
+  --inverse-ink-2: #555c58;
+
+  --hatch: #2e3330;
+  --highlight: rgb(255 255 255 / 0.18);
+
+  --scrim: hsl(150 10% 2% / 0.6);
+  --scrim-soft: hsl(150 10% 2% / 0.5);
+
+  --avatar-bg: 18% 50% / 0.16;
+  --avatar-ink: 30% 74%;
+
+  --shadow-color: 160 20% 2%;
+  --shadow-sm: 0 1px 2px hsl(var(--shadow-color) / 0.4);
+  --shadow-md: 0 1px 2px hsl(var(--shadow-color) / 0.4), 0 8px 20px -6px hsl(var(--shadow-color) / 0.6);
+  --shadow-lg: 0 2px 4px hsl(var(--shadow-color) / 0.4), 0 16px 40px -10px hsl(var(--shadow-color) / 0.7),
+    0 40px 80px -30px hsl(var(--shadow-color) / 0.7);
+}
+
+/* Exposes the palette as Tailwind classes (bg-*, text-*, border-*, fill-*). */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-inverse: var(--inverse);
+  --color-inverse-2: var(--inverse-2);
+  --color-inverse-ink: var(--inverse-ink);
+  --color-inverse-ink-2: var(--inverse-ink-2);
+  --color-hatch: var(--hatch);
+  --color-scrim: var(--scrim);
+  --color-scrim-soft: var(--scrim-soft);
+
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+}

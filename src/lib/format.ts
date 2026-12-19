@@ -1,0 +1,111 @@
+import { DEFAULT_CLOCK } from "./business-day";
+
+const num = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+const compact = new Intl.NumberFormat("en-PK", { notation: "compact", maximumFractionDigits: 1 });
+
+/** 4500 -> "4,500" */
+export const formatNumber = (n: number) => num.format(Math.round(n));
+
+/** 4500 -> "Rs 4,500" */
+export const formatPKR = (n: number) => `Rs ${num.format(Math.round(n))}`;
+
+/** 128400 -> "128.4K" */
+export const formatCompact = (n: number) => compact.format(n);
+
+const timeFmt = new Intl.DateTimeFormat("en-US", {
+  timeZone: DEFAULT_CLOCK.tz,
+  hour: "numeric",
+  minute: "2-digit",
+});
+const dateTimeFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: DEFAULT_CLOCK.tz,
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+const fullDateTimeFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: DEFAULT_CLOCK.tz,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true,
+});
+
+export const formatTime = (iso: string) => timeFmt.format(new Date(iso));
+export const formatDateTime = (iso: string) => dateTimeFmt.format(new Date(iso));
+export const formatFullDateTime = (iso: string) => fullDateTimeFmt.format(new Date(iso));
+
+/** Calendar-style formatting of a business date key (YYYY-MM-DD). */
+function keyToDate(key: string) {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12));
+}
+const bdLong = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+const bdShort = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+const bdTiny = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+const bdWeekday = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
+
+export const formatBusinessDate = (key: string) => bdLong.format(keyToDate(key));
+export const formatBusinessDateShort = (key: string) => bdShort.format(keyToDate(key));
+export const formatBusinessDateTiny = (key: string) => bdTiny.format(keyToDate(key));
+export const formatWeekday = (key: string) => bdWeekday.format(keyToDate(key));
+
+export function formatRange(from: string, to: string) {
+  if (from === to) return formatBusinessDateShort(from);
+  return `${formatBusinessDateTiny(from)} to ${formatBusinessDateTiny(to)}`;
+}
+
+/** "12 min", "1 h 05 min" */
+export function formatElapsed(fromIso: string, now = Date.now()) {
+  const mins = Math.max(0, Math.floor((now - new Date(fromIso).getTime()) / 60000));
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  return `${h} h ${String(mins % 60).padStart(2, "0")} min`;
+}
+
+export function formatHourLabel(hour: number) {
+  const h = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h}${hour < 12 ? "a" : "p"}`;
+}
+
+export function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join("");
+}
+
+export function orderLabel(o: { customerName?: string; tableNumber?: string }) {
+  if (o.customerName && o.tableNumber) return `${o.customerName}, Table ${o.tableNumber}`;
+  if (o.customerName) return o.customerName;
+  return `Table ${o.tableNumber}`;
+}
+
+export function pluralize(n: number, one: string, many = `${one}s`) {
+  return `${formatNumber(n)} ${n === 1 ? one : many}`;
+}
+
+/** 4 -> "4:00 AM" */
+export function clockLabel(hour: number, minute = 0) {
+  const h = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+/** "4:00 AM to 3:59 AM the next morning" for the configured start hour. */
+export function businessDayWindow(startHour: number) {
+  const endHour = (startHour + 23) % 24;
+  return `${clockLabel(startHour)} to ${clockLabel(endHour, 59)} the next morning`;
+}
