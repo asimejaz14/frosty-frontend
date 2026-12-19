@@ -9,7 +9,7 @@ import { useNow } from "@/components/ui/date";
 import { Field, Input, Switch } from "@/components/ui/form";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { API_MODE } from "@/lib/api";
-import { getToken } from "@/lib/auth-token";
+import { hasSession } from "@/lib/auth-token";
 import { cn } from "@/lib/cn";
 import { useMounted } from "@/lib/hooks";
 import { DEMO_PASSWORD, STAFF } from "@/lib/mock/seed";
@@ -41,7 +41,7 @@ export function LoginView() {
 
   // Already signed in on this device: skip the form.
   useEffect(() => {
-    if (mounted && getToken() && me.data) router.replace(next);
+    if (mounted && hasSession() && me.data) router.replace(next);
   }, [mounted, me.data, next, router]);
 
   const userErr = touched && !username.trim() ? "Enter your username" : null;

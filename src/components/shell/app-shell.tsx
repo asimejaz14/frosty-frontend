@@ -29,7 +29,7 @@ import { Dialog } from "@/components/ui/overlay";
 import { cn } from "@/lib/cn";
 import { ease, spring } from "@/lib/motion";
 import { ChangePasswordDialog } from "@/components/auth/change-password-dialog";
-import { getToken, onSessionExpired } from "@/lib/auth-token";
+import { hasSession, onSessionExpired } from "@/lib/auth-token";
 import { useMounted } from "@/lib/hooks";
 import { statusOf, useLogout, useMe, useOrders, useSettings } from "@/lib/queries";
 import { NewOrderProvider, useNewOrder } from "./new-order";
@@ -67,7 +67,7 @@ function AuthGate({ children }: { children: ReactNode }) {
   const mounted = useMounted();
   const me = useMe();
   const loginUrl = `/login?next=${encodeURIComponent(pathname)}`;
-  const signedOut = mounted && (!getToken() || statusOf(me.error) === 401);
+  const signedOut = mounted && (!hasSession() || statusOf(me.error) === 401);
 
   useEffect(
     () =>

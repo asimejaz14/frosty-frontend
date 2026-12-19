@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "./api";
-import { clearToken, getToken, setToken } from "./auth-token";
+import { clearToken, hasSession, setToken } from "./auth-token";
 import { setClock } from "./business-day";
 import type {
   AddItemInput,
@@ -58,9 +58,9 @@ function invalidateOrderData(qc: QueryClient) {
 
 /* ---------- auth & staff ---------- */
 
-/** Signed-in user. Disabled (and null) when there is no token on this device. */
+/** Signed-in user. Disabled (and null) when there is no session on this device. */
 export function useMe() {
-  const hasToken = typeof window !== "undefined" && !!getToken();
+  const hasToken = typeof window !== "undefined" && hasSession();
   return useQuery({
     queryKey: qk.me,
     queryFn: api.auth.me,
@@ -76,7 +76,10 @@ export function useLogin() {
   return useMutation({
     mutationFn: (input: LoginInput) => api.auth.login(input),
     onSuccess: (s, input) => {
-      setToken({ token: s.token, expiresAt: s.expiresAt }, !!input.remember);
+      setToken(
+        { token: s.token, expiresAt: s.expiresAt, refreshToken: s.refreshToken, refreshExpiresAt: s.refreshExpiresAt },
+        !!input.remember,
+      );
       qc.clear();
       qc.setQueryData(qk.me, s.user);
     },

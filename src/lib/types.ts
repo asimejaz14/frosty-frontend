@@ -160,8 +160,14 @@ export interface LoginInput {
 }
 
 export interface AuthSession {
+  /** Access token, sent as `Authorization: Bearer`. */
   token: string;
   expiresAt: string;
+  tokenType?: "Bearer";
+  /** Rotating refresh token from the live backend; the mock doesn't issue one. */
+  refreshToken?: string | null;
+  /** End of the session, however often it's refreshed. */
+  refreshExpiresAt?: string | null;
   user: Staff;
 }
 

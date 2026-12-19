@@ -73,6 +73,7 @@ function NewOrderDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const pendingText = query.trim() && !who;
 
   function submit() {
+    if (create.isPending) return;
     if (pendingText) {
       setError(`Select a match for “${query.trim()}” or create a new customer`);
       return;

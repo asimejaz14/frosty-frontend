@@ -34,6 +34,7 @@ export function CheckoutDialog({ order, open, onOpenChange }: { order: Order; op
   const quick = [...new Set([order.total, Math.ceil(order.total / 500) * 500, Math.ceil(order.total / 1000) * 1000, Math.ceil(order.total / 5000) * 5000])];
 
   function complete() {
+    if (action.isPending || short) return;
     action.mutate(
       { type: "checkout", input: { method, amountReceived: received } },
       {
