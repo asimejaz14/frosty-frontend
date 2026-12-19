@@ -12,6 +12,7 @@ import {
   eachDay,
   setClock,
 } from "../business-day";
+import { USERNAME_RE, USERNAME_RULE } from "../username";
 import type {
   AddItemInput,
   AuditEvent,
@@ -119,7 +120,6 @@ const SHIFT_MS = 12 * 60 * 60 * 1000;
 const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const LOCK_MS = 5 * 60 * 1000;
-const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 
 function randomToken() {
   const bytes = new Uint8Array(24);
@@ -218,7 +218,7 @@ export const staff = {
     const name = input.name.trim().replace(/\s+/g, " ");
     const username = input.username.trim().toLowerCase();
     if (!name) throw new ApiError("Name is required", 422);
-    if (!USERNAME_RE.test(username)) throw new ApiError("Username needs 3 to 32 lowercase letters, numbers, dots or dashes", 422);
+    if (!USERNAME_RE.test(username)) throw new ApiError(USERNAME_RULE, 422);
     if (db.staff.some((s) => s.username === username)) throw new ApiError(`Username "${username}" is already taken`, 409);
     checkPassword(input.password);
     const s: Staff = { id: nextId("stf"), name, initials: initialsOf(name), username, active: true, createdAt: nowIso() };
@@ -243,7 +243,7 @@ export const staff = {
     }
     if (patch.username !== undefined) {
       const username = patch.username.trim().toLowerCase();
-      if (!USERNAME_RE.test(username)) throw new ApiError("Username needs 3 to 32 lowercase letters, numbers, dots or dashes", 422);
+      if (!USERNAME_RE.test(username)) throw new ApiError(USERNAME_RULE, 422);
       if (db.staff.some((x) => x.username === username && x.id !== id)) throw new ApiError(`Username "${username}" is already taken`, 409);
       if (username !== s.username) changes.push(`username: ${s.username} to ${username}`);
       s.username = username;
@@ -329,14 +329,15 @@ export const menu = {
     if (!item) throw new ApiError("Menu item not found", 404);
     if (patch.name !== undefined && !patch.name.trim()) throw new ApiError("Name is required");
     if (patch.basePrice !== undefined && !(patch.basePrice > 0)) throw new ApiError("Price must be greater than zero");
-    const keys = (Object.keys(patch) as (keyof MenuItemInput)[]).filter((k) => patch[k] !== item[k]);
+    const keys = (Object.keys(patch) as (keyof MenuItemInput)[]).filter((k) => patch[k] !== undefined && (patch[k] ?? null) !== (item[k] ?? null));
     if (!keys.length) return item;
     audit({
       type: "menu.updated", entity: "menu_item", entityId: item.id, entityLabel: item.name,
       prev: keys.map((k) => `${k}: ${item[k] ?? "none"}`).join(", "),
       next: keys.map((k) => `${k}: ${patch[k] ?? "none"}`).join(", "),
     });
-    Object.assign(item, patch, { updatedAt: nowIso() });
+    for (const k of keys) Object.assign(item, { [k]: patch[k] ?? undefined });
+    item.updatedAt = nowIso();
     persist();
     return item;
   },

@@ -195,8 +195,19 @@ function MenuItemSheet({
   function submit() {
     setTouched(true);
     if (!form.name.trim() || !(Number(priceText) > 0) || urlErr) return;
+    // An emptied field is sent as null when editing, so the server clears it.
+    const empty = item ? null : undefined;
     save.mutate(
-      { id: item?.id, input: { ...form, name: form.name.trim(), description: form.description?.trim() || undefined, imageUrl: form.imageUrl?.trim() || undefined, basePrice: Number(priceText) } },
+      {
+        id: item?.id,
+        input: {
+          ...form,
+          name: form.name.trim(),
+          description: form.description?.trim() || empty,
+          imageUrl: form.imageUrl?.trim() || empty,
+          basePrice: Number(priceText),
+        },
+      },
       {
         onSuccess: (m) => {
           toast.success(item ? `${m.name} updated` : `${m.name} added to the menu`);

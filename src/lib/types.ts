@@ -16,10 +16,10 @@ export interface MenuItem {
   id: string;
   categoryId: CategoryId;
   name: string;
-  description?: string;
+  description?: string | null;
   basePrice: number;
   available: boolean;
-  imageUrl?: string;
+  imageUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -225,10 +225,12 @@ export interface CheckoutInput {
 export interface MenuItemInput {
   categoryId: CategoryId;
   name: string;
-  description?: string;
+  /** `null` clears it on update; leaving it out keeps the current value. */
+  description?: string | null;
   basePrice: number;
   available: boolean;
-  imageUrl?: string;
+  /** `null` clears it on update; leaving it out keeps the current value. */
+  imageUrl?: string | null;
 }
 
 export interface AuditQuery {

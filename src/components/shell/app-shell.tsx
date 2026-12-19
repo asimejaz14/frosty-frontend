@@ -35,6 +35,7 @@ import { statusOf, useLogout, useMe, useOrders, useSettings } from "@/lib/querie
 import { NewOrderProvider, useNewOrder } from "./new-order";
 import { OrderSearch } from "./order-search";
 import { ThemeToggle } from "./theme-toggle";
+import { displayUsername } from "@/lib/username";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: SquaresFour },
@@ -295,7 +296,7 @@ function UserMenu() {
                     <Avatar name={me.data.name} size={36} />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{me.data.name}</p>
-                      <p className="truncate text-xs text-ink-3">@{me.data.username}</p>
+                      <p className="truncate text-xs text-ink-3">{displayUsername(me.data.username)}</p>
                     </div>
                   </div>
                   <p className="mx-2.5 mb-1.5 rounded-[10px] bg-surface-2 px-2.5 py-2 text-xs text-ink-2">

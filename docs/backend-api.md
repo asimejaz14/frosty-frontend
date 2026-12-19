@@ -172,7 +172,7 @@ The canonical TypeScript definitions are in `src/lib/types.ts`. Summaries below.
   id: string;
   name: string;            // "Areeba Khan"
   initials: string;        // "AK", derived from name
-  username: string;        // unique, lowercase, /^[a-z0-9._-]{3,32}$/
+  username: string;        // unique, lowercase, /^[a-z0-9._@+-]{3,64}$/ (a handle or an email address)
   active: boolean;         // inactive accounts cannot sign in
   createdAt: string;
   lastSignInAt?: string;
@@ -386,7 +386,7 @@ Any signed-in user can manage accounts (single role).
 → **201** `Staff`
 
 - `name`: required, trimmed, internal whitespace collapsed.
-- `username`: required, lowercase, `/^[a-z0-9._-]{3,32}$/`, unique → `409` `Username "saad" is already taken`.
+- `username`: required, lowercase, `/^[a-z0-9._@+-]{3,64}$/` (a plain handle or an email address), unique → `409` `Username "saad" is already taken`.
 - `password`: required, at least 8 characters.
 - Derive `initials` from the first letters of the first two name words.
 - Writes `staff.created` with `next: username`.

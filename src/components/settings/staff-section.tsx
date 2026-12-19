@@ -14,8 +14,8 @@ import { formatDateTime } from "@/lib/format";
 import { useOnChange } from "@/lib/hooks";
 import { useMe, useResetStaffPassword, useSaveStaff, useStaff } from "@/lib/queries";
 import type { Staff } from "@/lib/types";
+import { USERNAME_RE, displayUsername } from "@/lib/username";
 
-const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 
 /** The signed-in person's own account. */
 export function AccountSection() {
@@ -28,7 +28,7 @@ export function AccountSection() {
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{me.data.name}</p>
         <p className="text-sm text-ink-3">
-          @{me.data.username}
+          {displayUsername(me.data.username)}
           {me.data.lastSignInAt && <> · signed in {formatDateTime(me.data.lastSignInAt)}</>}
         </p>
       </div>
@@ -66,7 +66,7 @@ export function StaffSection() {
                     {!s.active && <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-medium text-ink-3">Deactivated</span>}
                   </p>
                   <p className="truncate text-xs text-ink-3">
-                    @{s.username} · {s.lastSignInAt ? `last signed in ${formatDateTime(s.lastSignInAt)}` : "never signed in"}
+                    {displayUsername(s.username)} · {s.lastSignInAt ? `last signed in ${formatDateTime(s.lastSignInAt)}` : "never signed in"}
                   </p>
                 </div>
                 <IconButton label={`Reset password for ${s.name}`} size="sm" onClick={() => setResetting(s)} disabled={self}>
@@ -124,7 +124,7 @@ function StaffSheet({ staff, open, onOpenChange }: { staff: Staff | null; open: 
   });
 
   const nameErr = touched && !name.trim() ? "Name is required" : null;
-  const userErr = touched && !USERNAME_RE.test(username) ? "3 to 32 lowercase letters, numbers, dots, dashes or underscores" : null;
+  const userErr = touched && !USERNAME_RE.test(username) ? "3 to 64 lowercase letters, numbers, dots or dashes, or an email address" : null;
   const passErr = !staff && touched && password.length < MIN_PASSWORD ? `At least ${MIN_PASSWORD} characters` : null;
   const serverErr = save.error instanceof Error ? save.error.message : null;
 
@@ -135,7 +135,7 @@ function StaffSheet({ staff, open, onOpenChange }: { staff: Staff | null; open: 
       { id: staff?.id, input: staff ? { name, username } : { name, username, password } },
       {
         onSuccess: (s) => {
-          toast.success(staff ? "Account updated" : `${s.name} can now sign in as @${s.username}`);
+          toast.success(staff ? "Account updated" : `${s.name} can now sign in as ${displayUsername(s.username)}`);
           onOpenChange(false);
         },
       },
@@ -160,7 +160,7 @@ function StaffSheet({ staff, open, onOpenChange }: { staff: Staff | null; open: 
         <Field label="Full name" htmlFor="st-name" error={nameErr}>
           <Input id="st-name" autoFocus value={name} aria-invalid={!!nameErr} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Username" htmlFor="st-user" error={userErr} hint="Used to sign in. Lowercase, no spaces.">
+        <Field label="Username" htmlFor="st-user" error={userErr} hint="Used to sign in. A short name or an email address, no spaces.">
           <Input
             id="st-user"
             autoCapitalize="none"
