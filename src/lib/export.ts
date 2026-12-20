@@ -1,11 +1,9 @@
 /**
  * Exports: designed PDF and Excel files built by the server
- * (`GET /exports/:report`), downloaded or sent on WhatsApp.
+ * (`GET /exports/:report`), downloaded to the device.
  *
  * Every export goes through `getExport`, so the file always uses the same
- * filters the screen shows. Sharing hands the file itself to the device's
- * share sheet (WhatsApp is one tap from there); where a browser can't share
- * files, the file downloads and WhatsApp opens so it can be attached.
+ * filters the screen shows.
  */
 import { api } from "./api";
 import type { ExportFile, ExportFormat, ExportParams, ExportReportId } from "./types";
@@ -65,54 +63,4 @@ export function downloadFile({ blob, fileName }: ExportFile) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-
-function asFile({ blob, fileName }: ExportFile) {
-  return new File([blob], fileName, { type: blob.type || (fileName.endsWith(".pdf") ? "application/pdf" : "application/octet-stream") });
-}
-
-/** True when this browser can hand a file to the share sheet (phones, Windows and Mac Chrome/Edge, Safari). */
-export function canShareFiles(sample?: ExportFile) {
-  if (typeof navigator === "undefined" || !navigator.canShare) return false;
-  const probe = sample ? asFile(sample) : new File(["x"], "check.pdf", { type: "application/pdf" });
-  try {
-    return navigator.canShare({ files: [probe] });
-  } catch {
-    return false;
-  }
-}
-
-export type ShareOutcome =
-  /** The share sheet opened (and the person picked an app, or closed it). */
-  | "shared"
-  /** The browser wants a fresh tap before sharing (the file took a moment to build). */
-  | "needs-tap"
-  /** No file sharing here: the file was downloaded; open WhatsApp to attach it. */
-  | "downloaded";
-
-/**
- * Sends the file through the share sheet, where WhatsApp is one tap away.
- * Call it from a click. If the browser can't share files, the file is
- * downloaded instead and the caller should offer `openWhatsApp`.
- */
-export async function shareFile(file: ExportFile, message: string): Promise<ShareOutcome> {
-  if (!canShareFiles(file)) {
-    downloadFile(file);
-    return "downloaded";
-  }
-  try {
-    await navigator.share({ files: [asFile(file)], title: file.fileName, text: message });
-    return "shared";
-  } catch (e) {
-    const name = e instanceof DOMException ? e.name : "";
-    if (name === "AbortError") return "shared"; // closed the sheet: nothing to do
-    if (name === "NotAllowedError") return "needs-tap";
-    downloadFile(file);
-    return "downloaded";
-  }
-}
-
-/** Opens WhatsApp (app on phones, WhatsApp Web on computers) with a message ready to send. */
-export function openWhatsApp(message: string) {
-  window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
 }

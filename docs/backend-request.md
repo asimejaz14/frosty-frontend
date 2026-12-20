@@ -4,7 +4,8 @@
 
 | # | Change | Status |
 | --- | --- | --- |
-| 4 | Fix the seeded menu sections: most are a dish description, not a section | **Open**, below |
+| 5 | PDF exports: KPI cards of uneven height, Shisha card missing, table text misaligned | Implemented (`API_DOCS.md` §13) |
+| 4 | Fix the seeded menu sections: most are a dish description, not a section | Implemented (migration `0007_fix_menu_sections.sql`) |
 | 3 | Dashboard hourly chart: revenue by the hour it was **paid**, plus `paidOrders` per hour | Implemented (`API_DOCS.md` §12) |
 | 1 | `MenuItem.section`: menu sections for food and drinks | Implemented (`API_DOCS.md` §8) |
 | 2 | `DashboardData.popular.shisha`: every shisha by its flavors | Implemented (`API_DOCS.md` §12) |
@@ -13,7 +14,33 @@ The earlier requests (`backend-change-request.md`, shisha priced by type, and `b
 
 ---
 
-## 4. Fix the seeded menu sections (open)
+## 5. PDF exports: card and table alignment (implemented)
+
+Seen in `frosty-terrace_item-sales_2026-12-14_to_2026-12-20.pdf` (Item sales, 14 to 20 December). All three are in `app/exports/`.
+
+### 5a. KPI cards have different heights
+
+"Item sales" and "Items sold" are shorter than "Food" and "Drinks and beverages", so the row of cards looks ragged. Cause, in `PdfDoc.kpis` (`pdf.py`): a card without a note gets `Paragraph(" ")` as its third row, and ReportLab gives a blank paragraph no height.
+
+**Fix:** give every card the same height. Either pass a non-breaking space for an empty note (`Paragraph(safe(k.note) if k.note else "&nbsp;", …)`), or set `rowHeights` on each tile (label, value, note) so all tiles in a row match. The grid's `VALIGN TOP` can stay.
+
+### 5b. The Shisha card is missing
+
+Item sales shows cards for Food and Drinks but not Shisha, although 6 of the 19 items sold were shishas (Rs 11,600). Cause, in `builders.py` (item sales): `for cat, rows in cats[:2]` keeps only the first two categories.
+
+**Fix:** one card per category that sold anything (Food, Drinks and beverages, Shisha), after "Item sales" and "Items sold". That makes five cards; please lay out five in one row (`per_row = min(5, len(kpis))`, or wrap cleanly to a second row of the same tile width) rather than four and a lone fifth.
+
+### 5c. Table rows: text in different columns sits at different heights
+
+In the Item sales table, the "Item" text in each row sits about 2 pt lower than the "Category" text (for example "Food" vs "Chef Special Pizza (10")"), so rows look uneven. Cause, in `PdfDoc.table`: some body cells are plain strings (styled by the table's `FONTNAME`/`FONTSIZE`) and others are `Paragraph`s with `leading=10`. With `VALIGN MIDDLE`, the two are placed differently.
+
+**Fix:** render every body cell the same way, as a `Paragraph` with the same style and leading (right-aligned for numeric columns), so text in all columns shares one baseline. This affects every exported table, not just Item sales.
+
+**Test:** export Item sales for a period with food, drinks and shisha. All cards in a row are the same height, there is a Shisha card, and in each table row every column's text sits on one line.
+
+---
+
+## 4. Fix the seeded menu sections (implemented)
 
 **What's wrong.** Migration `0006_menu_sections.sql` set each item's `section` to the text before the first comma of its `description`. That is a section only for the Breakfast items. For almost everything else the description is about the dish, so the Menu page and the order screen show dozens of one-item "sections" such as `3 pieces fried fish with cocktail and ta` (cut at 40 characters), `4 each: chicken boti` and `Boneless beef with fresh green chilli`, and the real sections (Pizza, Steaks, Burgers…) are missing. My earlier request suggested this rule; that was wrong, sorry.
 

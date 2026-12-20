@@ -80,9 +80,6 @@ export function OrdersView() {
                 search: q || undefined,
                 range: tab === "running" ? undefined : rangeValue?.range,
               }}
-              message={`Frosty Terrace: ${tab === "all" ? "order history" : `${tab} orders`}${
-                tab === "running" || !rangeValue ? "" : `, ${formatRange(rangeValue.range.from, rangeValue.range.to)}`
-              }`}
             />
           </>
         }

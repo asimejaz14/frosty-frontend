@@ -56,8 +56,6 @@ function Change({ now, before, invert }: { now: number; before?: number; invert?
   );
 }
 
-const message = (title: string, range: DateRange) => `Frosty Terrace: ${title}, ${formatRange(range.from, range.to)}`;
-
 /* ------------------------------------------------------------------ */
 /* One business day: when it opened and closes, and tickets still open */
 
@@ -270,7 +268,7 @@ export function SalesSection({ data, range }: { data: RangeReport; range: DateRa
           <h2 className="text-[17px] font-semibold tracking-[-0.01em]">What sold</h2>
           <p className="text-[13px] text-ink-3">Completed orders, at the prices actually charged.</p>
         </div>
-        <ExportMenu size="sm" report="item-sales" params={{ range }} message={message("item sales", range)} />
+        <ExportMenu size="sm" report="item-sales" params={{ range }} />
       </div>
       <div className="grid gap-5 lg:grid-cols-3">
         <SalesList title="Food" subtitle="Top sellers by quantity" rows={data.items.food} unit="sold" />
@@ -280,7 +278,6 @@ export function SalesSection({ data, range }: { data: RangeReport; range: DateRa
           subtitle={shishaQty ? `By flavors ordered. ${Math.round((mixed / shishaQty) * 100)}% mixed` : "By flavors ordered"}
           rows={shisha}
           unit="shishas"
-          action={<ExportMenu size="sm" report="shisha" params={{ range }} message={message("shisha sales", range)} />}
         />
       </div>
     </section>
@@ -290,16 +287,16 @@ export function SalesSection({ data, range }: { data: RangeReport; range: DateRa
 /* ------------------------------------------------------------------ */
 /* Customers and price adjustments                                      */
 
-export function PeopleSection({ data, range }: { data: RangeReport; range: DateRange }) {
+export function PeopleSection({ data }: { data: RangeReport }) {
   return (
     <div className="grid gap-5 lg:grid-cols-12">
-      <CustomersPanel data={data} range={range} />
-      <AdjustmentsPanel rows={data.adjustments} range={range} />
+      <CustomersPanel data={data} />
+      <AdjustmentsPanel rows={data.adjustments} />
     </div>
   );
 }
 
-function CustomersPanel({ data, range }: { data: RangeReport; range: DateRange }) {
+function CustomersPanel({ data }: { data: RangeReport }) {
   const c = data.customers;
   const [all, setAll] = useState(false);
   const shown = all ? c.frequent : c.frequent.slice(0, PREVIEW);
@@ -308,7 +305,6 @@ function CustomersPanel({ data, range }: { data: RangeReport; range: DateRange }
       <PanelHeader
         title="Customers"
         subtitle="Registered customers and their completed visits"
-        action={<ExportMenu size="sm" report="customers" params={{ range }} message={message("customer visits", range)} />}
         className="flex-nowrap items-start pb-4"
       />
       <dl className="mx-5 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-line bg-line sm:mx-6 sm:grid-cols-4">
@@ -351,7 +347,7 @@ function CustomersPanel({ data, range }: { data: RangeReport; range: DateRange }
   );
 }
 
-function AdjustmentsPanel({ rows, range }: { rows: PriceAdjustment[]; range: DateRange }) {
+function AdjustmentsPanel({ rows }: { rows: PriceAdjustment[] }) {
   const [all, setAll] = useState(false);
   const net = rows.reduce((s, a) => s + a.difference, 0);
   const lines = rows.reduce((s, a) => s + a.quantity, 0);
@@ -361,7 +357,6 @@ function AdjustmentsPanel({ rows, range }: { rows: PriceAdjustment[]; range: Dat
       <PanelHeader
         title="Price adjustments"
         subtitle="Sold at a price different from the menu. Cancelled orders are left out."
-        action={<ExportMenu size="sm" report="adjustments" params={{ range }} message={message("price adjustments", range)} />}
         className="flex-nowrap items-start pb-4"
       />
       {rows.length === 0 ? (

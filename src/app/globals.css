@@ -44,6 +44,13 @@
     scrollbar-gutter: stable;
     -webkit-tap-highlight-color: transparent;
   }
+  /* Menus and dialogs lock scrolling and add the scrollbar's width as a
+     margin, so the page doesn't jump. The gutter above already keeps that
+     space, so the extra margin would push everything sideways instead. */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+    padding-right: 0 !important;
+  }
   body {
     background: var(--bg);
     color: var(--ink);

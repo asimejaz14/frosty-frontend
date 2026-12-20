@@ -1,6 +1,6 @@
 "use client";
 
-import { ShareNetwork } from "@phosphor-icons/react";
+import { DownloadSimple } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RangePicker, useRangeState } from "@/components/ui/date";
@@ -16,7 +16,7 @@ import { DayStrip, PeopleSection, ReportsLoading, RevenueSection, SalesSection }
 /**
  * One reporting dashboard: pick the dates once (one tap for the usual ones)
  * and every figure follows. A single day also shows the day's closing
- * details and revenue by the hour it was paid. Export & share opens every
+ * details and revenue by the hour it was paid. Export opens every
  * report as a designed PDF or Excel file.
  */
 export function ReportsView() {
@@ -37,8 +37,8 @@ export function ReportsView() {
         description={`Business days run from ${clockLabel(getClock().startHour)} to the next cutoff. Revenue counts completed, paid orders only.`}
         actions={
           range ? (
-            <Button variant="primary" icon={<ShareNetwork weight="bold" />} onClick={() => setExportOpen(true)}>
-              Export and share
+            <Button variant="primary" icon={<DownloadSimple weight="bold" />} onClick={() => setExportOpen(true)}>
+              Export
             </Button>
           ) : null
         }
@@ -70,7 +70,7 @@ export function ReportsView() {
           {single && closing.data && <DayStrip closing={closing.data} />}
           <RevenueSection data={report.data} prev={prev.data} range={range} hourly={single ? dashboard.data?.hourly : undefined} />
           <SalesSection data={report.data} range={range} />
-          <PeopleSection data={report.data} range={range} />
+          <PeopleSection data={report.data} />
         </div>
       )}
 

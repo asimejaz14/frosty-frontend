@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleNotch, DownloadSimple, FilePdf, FileXls, WhatsappLogo } from "@phosphor-icons/react";
+import { CircleNotch, DownloadSimple, FilePdf, FileXls } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import { useState } from "react";
 import { Button, IconButton } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import type { DateRange, ExportParams } from "@/lib/types";
 
 /**
  * Every report in one place: pick PDF or Excel once, then one tap to
- * download or send on WhatsApp. The featured report is the daily closing
+ * download. The featured report is the daily closing
  * for a single day and the sales summary for a range.
  */
 export function ExportCenter({ open, onOpenChange, range }: { open: boolean; onOpenChange: (o: boolean) => void; range: DateRange }) {
@@ -26,15 +26,14 @@ export function ExportCenter({ open, onOpenChange, range }: { open: boolean; onO
 
   const paramsFor = (r: ReportDef): ExportParams => (r.scope === "day" ? { businessDate: range.to } : { range });
   const periodFor = (r: ReportDef) => (r.scope === "day" ? formatBusinessDateShort(range.to) : formatRange(range.from, range.to));
-  const go = (r: ReportDef, mode: "download" | "share") =>
-    run(`${r.id}-${mode}`, r.id, format, paramsFor(r), mode, `Frosty Terrace: ${r.title}, ${periodFor(r)}`);
+  const go = (r: ReportDef) => run(r.id, r.id, format, paramsFor(r));
 
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       size="lg"
-      title="Export and share"
+      title="Export reports"
       description={`Designed files for ${formatRange(range.from, range.to)}, in the Frosty Terrace style.`}
     >
       <div className="flex flex-col gap-4">
@@ -59,18 +58,10 @@ export function ExportCenter({ open, onOpenChange, range }: { open: boolean; onO
           <div className="mt-4 flex flex-wrap gap-2">
             <Button
               variant="accent"
-              icon={<WhatsappLogo weight="fill" />}
-              loading={busy === `${featured.id}-share`}
-              disabled={!!busy}
-              onClick={() => go(featured, "share")}
-            >
-              Send on WhatsApp
-            </Button>
-            <Button
               icon={<DownloadSimple weight="bold" />}
-              loading={busy === `${featured.id}-download`}
+              loading={busy === featured.id}
               disabled={!!busy}
-              onClick={() => go(featured, "download")}
+              onClick={() => go(featured)}
             >
               Download {FORMAT_LABEL[format]}
             </Button>
@@ -90,21 +81,12 @@ export function ExportCenter({ open, onOpenChange, range }: { open: boolean; onO
                   <p className="truncate text-xs text-ink-3">{r.description}</p>
                 </div>
                 <IconButton
-                  label={`Send ${r.title} on WhatsApp`}
-                  onClick={() => go(r, "share")}
-                  disabled={!!busy}
-                  tone="solid"
-                  className="text-success hover:text-success"
-                >
-                  {busy === `${r.id}-share` ? <CircleNotch className="animate-spin" /> : <WhatsappLogo weight="fill" />}
-                </IconButton>
-                <IconButton
                   label={`Download ${r.title} as ${FORMAT_LABEL[format]}`}
-                  onClick={() => go(r, "download")}
+                  onClick={() => go(r)}
                   disabled={!!busy}
                   tone="solid"
                 >
-                  {busy === `${r.id}-download` ? <CircleNotch className="animate-spin" /> : <DownloadSimple weight="bold" />}
+                  {busy === r.id ? <CircleNotch className="animate-spin" /> : <DownloadSimple weight="bold" />}
                 </IconButton>
               </motion.li>
             ))}
