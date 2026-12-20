@@ -129,6 +129,40 @@ export function NewOrderWorkspace() {
         </motion.div>
       </div>
 
+      {/* Phones and tablets have no ticket column: show the waiting item above the tab bar. */}
+      <AnimatePresence>
+        {pending && !ready && (
+          <motion.div
+            key="waiting"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16, transition: { duration: 0.15 } }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed inset-x-0 bottom-[calc(68px+env(safe-area-inset-bottom))] z-20 px-3 pb-3 lg:hidden"
+          >
+            <div className="mx-auto flex h-14 w-full max-w-md items-center gap-2 rounded-full bg-ink pl-5 pr-2 text-bg shadow-lg">
+              <button
+                type="button"
+                onClick={() => topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                className="min-w-0 flex-1 text-left"
+              >
+                <span className="block truncate text-sm font-medium">{pendingLabel}</span>
+                <span className="block truncate text-xs text-bg/60">Waiting for a name or table. Tap to add one.</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPending(null)}
+                aria-label="Remove waiting item"
+                className="press flex size-10 shrink-0 items-center justify-center rounded-full bg-bg/10 hover:bg-bg/20"
+              >
+                <X weight="bold" className="size-4" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {pending && !ready && <div aria-hidden className="h-16 lg:hidden" />}
+
       <motion.aside variants={fadeUp} className="hidden lg:sticky lg:top-[88px] lg:block">
         <Panel className="flex h-[calc(100dvh-120px)] max-h-[860px] min-h-[480px] flex-col overflow-hidden">
           <div className="flex items-center justify-between px-5 pt-5">

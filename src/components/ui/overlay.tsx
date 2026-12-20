@@ -204,7 +204,8 @@ export function Popover({
                 exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.12, ease: ease.out } }}
                 style={{ transformOrigin: "var(--radix-popover-content-transform-origin)" }}
                 className={cn(
-                  "z-50 rounded-[16px] border border-line bg-surface p-2 shadow-lg outline-none",
+                  // Never taller than the space on screen; scrolls inside instead.
+                  "scroll-thin z-50 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-[16px] border border-line bg-surface p-2 shadow-lg outline-none",
                   className,
                 )}
               >
@@ -236,7 +237,7 @@ export function HelpTip({ children, label = "What is this?", className }: { chil
           aria-label={label}
           title={label}
           className={cn(
-            "press inline-flex size-[22px] shrink-0 items-center justify-center rounded-full border border-line-strong text-ink-3 transition-colors hover:border-ink/30 hover:text-ink",
+            "press inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-ink-3 transition-colors hover:border-ink/30 hover:text-ink",
             open && "border-ink/30 text-ink",
             className,
           )}

@@ -3,7 +3,7 @@
 import { ArrowLeft, CaretUp, PencilSimple, CheckCircle, Clock, Prohibit, Receipt, Wallet } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Change, describe, EVENT_META, EventIcon } from "@/components/audit/event-row";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Money, Panel, Skeleton, StatusBadge } from "@/components/ui/data";
@@ -37,6 +37,11 @@ export function OrderWorkspace({ id }: { id: string }) {
   const [sheet, setSheet] = useState(false);
   const action = useOrderAction(id);
   const add: AddItem = (input, done) => action.mutate({ type: "add", input }, { onSuccess: () => done?.() });
+  // Name the tab after the order, so several open tickets can be told apart.
+  const number = order?.number;
+  useEffect(() => {
+    if (number) document.title = `Order #${number} - Frosty`;
+  }, [number]);
 
   if (isPending) return <WorkspaceSkeleton />;
   if (error || !order)
@@ -132,7 +137,7 @@ function OrderHeader({ order, onCancel }: { order: Order; onCancel: () => void }
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 text-sm">
           {order.status !== "running" && (
             <>
-              <Meta label="Customer" value={order.customerName ?? "Walk-in"} />
+              <Meta label="Customer" value={order.customerName ?? "None"} />
               <Meta label="Table" value={order.tableNumber ?? "None"} />
             </>
           )}

@@ -13,8 +13,8 @@ import { SearchInput, Segmented } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/cn";
 import { ordersTable } from "@/lib/export";
-import { formatBusinessDateShort, formatRange, formatTime, lineLabel } from "@/lib/format";
-import { ease } from "@/lib/motion";
+import { formatBusinessDateShort, formatRange, formatTime, lineLabel, orderName } from "@/lib/format";
+import { ease, rowIn } from "@/lib/motion";
 import { useOrders } from "@/lib/queries";
 import type { Order, OrderStatus, PaymentMethod } from "@/lib/types";
 
@@ -162,14 +162,13 @@ export function OrdersView() {
                   {rows.slice(0, limit).map((o, i) => (
                     <motion.tr
                       key={o.id}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1, transition: { duration: 0.2, delay: Math.min(i, 12) * 0.015 } }}
+                      {...rowIn(i)}
                       exit={{ opacity: 0, transition: { duration: 0.12 } }}
                       onClick={() => router.push(`/orders/${o.id}`)}
-                      className="group cursor-pointer border-b border-line/70 transition-colors duration-150 last:border-0 hover:bg-surface-2"
+                      className="group cursor-pointer border-b border-line/70 transition-colors duration-150 last:border-0 hover:bg-surface-2 has-[a:focus-visible]:bg-surface-2"
                     >
                       <td className="py-3.5 pl-6 pr-3">
-                        <Link href={`/orders/${o.id}`} className="tabular font-semibold outline-none" onClick={(e) => e.stopPropagation()}>
+                        <Link href={`/orders/${o.id}`} className="tabular rounded-md font-semibold" onClick={(e) => e.stopPropagation()}>
                           #{o.number}
                         </Link>
                         <p className="tabular text-xs text-ink-3">
@@ -177,8 +176,8 @@ export function OrdersView() {
                         </p>
                       </td>
                       <td className="px-3 py-3.5">
-                        <p className="text-sm font-medium">{o.customerName ?? <span className="text-ink-3">Walk-in</span>}</p>
-                        <p className="text-xs text-ink-3">{o.tableNumber ? `Table ${o.tableNumber}` : "No table"}</p>
+                        <p className="text-sm font-medium">{orderName(o)}</p>
+                        <p className="text-xs text-ink-3">{!o.customerName ? "No customer name" : o.tableNumber ? `Table ${o.tableNumber}` : "No table"}</p>
                       </td>
                       <td className="max-w-[320px] px-3 py-3.5">
                         <p className="truncate text-sm text-ink-2" title={itemSummary(o)}>{itemSummary(o)}</p>
@@ -208,8 +207,8 @@ export function OrdersView() {
                         <StatusBadge status={o.status} />
                       </div>
                       <p className="mt-1 truncate text-sm">
-                        {o.customerName ?? "Walk-in"}
-                        {o.tableNumber && <span className="text-ink-3">, Table {o.tableNumber}</span>}
+                        {orderName(o)}
+                        {o.customerName && o.tableNumber && <span className="text-ink-3">, Table {o.tableNumber}</span>}
                       </p>
                       <p className="mt-0.5 truncate text-xs text-ink-3">{itemSummary(o)}</p>
                     </div>

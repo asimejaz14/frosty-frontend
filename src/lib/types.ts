@@ -36,6 +36,11 @@ export interface MenuItem {
   basePrice: number;
   /** Shisha flavors only: which type the flavor belongs to. */
   shishaTier?: ShishaTierId | null;
+  /**
+   * Food and drinks: the menu section, such as "Pizza" or "Shakes". Null for
+   * shisha flavors and unsorted items. Older backends leave it out.
+   */
+  section: string | null;
   available: boolean;
   imageUrl?: string | null;
   createdAt: string;
@@ -267,6 +272,8 @@ export interface MenuItemInput {
   imageUrl?: string | null;
   /** Required for shisha flavors; their price comes from the type, so basePrice is ignored. */
   shishaTier?: ShishaTierId | null;
+  /** Food and drinks: the menu section. `null` clears it. Ignored for shisha. */
+  section?: string | null;
 }
 
 export interface AuditQuery {
@@ -290,8 +297,12 @@ export interface HourBucket {
   /** 0..23 offset from business-day start. */
   slot: number;
   hour: number;
+  /** Money collected in this hour: completed orders by `completedAt`. */
   revenue: number;
+  /** Orders started in this hour (`createdAt`), any status. */
   orders: number;
+  /** Completed orders paid in this hour, the ones `revenue` comes from. */
+  paidOrders: number;
 }
 
 export interface DaySeriesPoint {
@@ -321,6 +332,8 @@ export interface DashboardData {
   popular: {
     food: RankedEntry[];
     beverage: RankedEntry[];
+    /** Every shisha by its flavors as ordered, single or mixed ("Mint", "Mint + Paan"). Older backends leave it out. */
+    shisha: RankedEntry[];
     flavors: RankedEntry[];
     combos: RankedEntry[];
   };

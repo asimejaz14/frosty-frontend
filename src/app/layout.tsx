@@ -8,7 +8,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Frosty Terrace POS", template: "%s · Frosty Terrace" },
+  title: { default: "Frosty", template: "%s - Frosty" },
   description: "Orders, shisha, payments and reporting for Frosty Terrace.",
 };
 

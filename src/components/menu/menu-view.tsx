@@ -8,10 +8,12 @@ import { Button, IconButton } from "@/components/ui/button";
 import { EmptyState, Money, Panel, Skeleton } from "@/components/ui/data";
 import { Field, Input, SearchInput, Segmented, Switch } from "@/components/ui/form";
 import { HelpTip, Sheet } from "@/components/ui/overlay";
+import { SectionChips } from "@/components/ui/section-chips";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/cn";
 import { formatDateTime, formatNumber } from "@/lib/format";
-import { spring } from "@/lib/motion";
+import { rowIn } from "@/lib/motion";
+import { groupBySection, OTHER_SECTION, sameSection, sectionOf } from "@/lib/menu-sections";
 import { useMenu, useSaveMenuItem, useSaveShishaTier, useShishaTiers, useToggleAvailability } from "@/lib/queries";
 import type { CategoryId, MenuItem, MenuItemInput, ShishaTier, ShishaTierId } from "@/lib/types";
 import { MAX_FLAVORS } from "@/lib/mock/rules";
@@ -29,6 +31,7 @@ export function MenuView() {
   const [cat, setCat] = useState<CategoryId>("shisha");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<MenuItem | "new" | null>(null);
+  const [section, setSection] = useState<string | null>(null);
   const q = useDeferredValue(search.trim().toLowerCase());
 
   const counts = useMemo(() => {
@@ -37,10 +40,16 @@ export function MenuView() {
     return c;
   }, [menu.data]);
 
+  const inCat = (menu.data ?? []).filter((m) => m.categoryId === cat);
+  const sections = cat === "shisha" ? [] : groupBySection(inCat).map((g) => ({ name: g.name, count: g.items.length }));
+  const activeSection = section && sections.some((s) => s.name === section) ? section : null;
   const rows = (menu.data ?? [])
-    .filter((m) => (q ? m.name.toLowerCase().includes(q) : m.categoryId === cat))
+    .filter((m) => (q ? m.name.toLowerCase().includes(q) : m.categoryId === cat && (!activeSection || sameSection(sectionOf(m), activeSection))))
     .sort((a, b) => Number(b.available) - Number(a.available) || a.name.localeCompare(b.name));
   const unavailable = rows.filter((r) => !r.available).length;
+  // Food and drinks are listed under section headings; shisha and search results are one list.
+  const grouped = !q && cat !== "shisha" ? groupBySection(rows) : [{ name: "", items: rows }];
+  const starts = grouped.map((_, gi) => grouped.slice(0, gi).reduce((n, g) => n + g.items.length, 0));
 
   return (
     <div className="flex flex-col gap-5">
@@ -61,6 +70,7 @@ export function MenuView() {
           onChange={(c) => {
             setCat(c);
             setSearch("");
+            setSection(null);
           }}
           options={CATS.map((c) => ({ value: c.value, label: <><span className="sm:hidden">{c.short}</span><span className="hidden sm:inline">{c.label}</span></>, count: counts[c.value] }))}
         />
@@ -68,6 +78,9 @@ export function MenuView() {
       </div>
 
       {cat === "shisha" && !q && <ShishaPrices />}
+      {cat !== "shisha" && !q && sections.length > 1 && (
+        <SectionChips sections={sections} total={inCat.length} value={activeSection} onChange={setSection} />
+      )}
 
       <Panel className="overflow-hidden">
         {menu.isPending ? (
@@ -95,16 +108,22 @@ export function MenuView() {
               <span>Last updated</span>
               <span />
             </div>
-            <ul>
-              <AnimatePresence initial={false}>
-                {rows.map((m) => (
+            {grouped.map((g, gi) => (
+              <section key={g.name || "all"} aria-label={g.name || undefined}>
+                {g.name && (
+                  <h3 className={cn("flex items-baseline gap-2 bg-surface-2/70 px-4 py-2 text-xs font-semibold text-ink-2 sm:px-6", gi > 0 && "border-t border-line")}>
+                    {g.name}
+                    <span className="font-normal text-ink-3">{g.items.length}</span>
+                  </h3>
+                )}
+                <ul>
+                  <AnimatePresence initial={false}>
+                    {g.items.map((m, i) => (
                   <motion.li
                     key={m.id}
-                    layout
-                    transition={spring.layout}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
+                    layout="position"
+                    {...rowIn(starts[gi]! + i)}
+                    exit={{ opacity: 0, transition: { duration: 0.12 } }}
                     className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-line/70 px-4 py-3.5 last:border-0 sm:px-6 md:grid-cols-[minmax(0,1fr)_140px_150px_170px_56px]"
                   >
                     <div className="flex min-w-0 items-center gap-3">
@@ -116,7 +135,7 @@ export function MenuView() {
                         <p className={cn("truncate text-[15px] font-medium", !m.available && "text-ink-3")}>{m.name}</p>
                         {(q || m.description) && (
                           <p className="truncate text-[13px] text-ink-3">
-                            {q ? CATS.find((c) => c.value === m.categoryId)!.label : m.description}
+                            {q ? [CATS.find((c) => c.value === m.categoryId)!.label, m.categoryId !== "shisha" ? sectionOf(m) : null].filter(Boolean).join(" · ") : m.description}
                           </p>
                         )}
                       </div>
@@ -146,9 +165,11 @@ export function MenuView() {
                       <PencilSimple />
                     </IconButton>
                   </motion.li>
-                ))}
-              </AnimatePresence>
-            </ul>
+                    ))}
+                  </AnimatePresence>
+                </ul>
+              </section>
+            ))}
             {unavailable > 0 && (
               <p className="border-t border-line px-6 py-3 text-xs text-ink-3">
                 {unavailable} unavailable {unavailable === 1 ? "item is" : "items are"} greyed out on new orders until switched back on.
@@ -162,6 +183,7 @@ export function MenuView() {
         item={editing === "new" ? null : editing}
         open={editing !== null}
         defaultCategory={cat}
+        defaultSection={cat !== "shisha" && activeSection !== OTHER_SECTION ? activeSection : null}
         onOpenChange={(o) => !o && setEditing(null)}
       />
     </div>
@@ -173,11 +195,13 @@ function MenuItemSheet({
   open,
   onOpenChange,
   defaultCategory,
+  defaultSection,
 }: {
   item: MenuItem | null;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   defaultCategory: CategoryId;
+  defaultSection?: string | null;
 }) {
   const save = useSaveMenuItem();
   const [form, setForm] = useState<MenuItemInput>({ categoryId: defaultCategory, name: "", basePrice: 0, available: true });
@@ -188,16 +212,20 @@ function MenuItemSheet({
     if (k === null) return;
     setTouched(false);
     if (item) {
-      setForm({ categoryId: item.categoryId, name: item.name, description: item.description, basePrice: item.basePrice, available: item.available, imageUrl: item.imageUrl, shishaTier: item.shishaTier ?? (item.categoryId === "shisha" ? "normal" : null) });
+      setForm({ categoryId: item.categoryId, name: item.name, description: item.description, basePrice: item.basePrice, available: item.available, imageUrl: item.imageUrl, shishaTier: item.shishaTier ?? (item.categoryId === "shisha" ? "normal" : null), section: item.categoryId === "shisha" ? null : sectionOf(item) === OTHER_SECTION ? null : sectionOf(item) });
       setPriceText(String(item.basePrice));
     } else {
-      setForm({ categoryId: defaultCategory, name: "", basePrice: 0, available: true, shishaTier: defaultCategory === "shisha" ? "normal" : null });
+      setForm({ categoryId: defaultCategory, name: "", basePrice: 0, available: true, shishaTier: defaultCategory === "shisha" ? "normal" : null, section: defaultSection ?? null });
       setPriceText("");
     }
   });
 
   const tiers = useShishaTiers();
+  const menu = useMenu();
   const isShisha = form.categoryId === "shisha";
+  const knownSections = groupBySection((menu.data ?? []).filter((m) => m.categoryId === form.categoryId))
+    .map((g) => g.name)
+    .filter((n) => n !== OTHER_SECTION);
   const nameErr = touched && !form.name.trim() ? "Name is required" : null;
   const priceErr = touched && !isShisha && !(Number(priceText) > 0) ? "Enter a price above zero" : null;
   const urlErr = form.imageUrl && !/^https?:\/\//.test(form.imageUrl) ? "Use a full http(s) image link" : null;
@@ -217,6 +245,7 @@ function MenuItemSheet({
           imageUrl: form.imageUrl?.trim() || empty,
           basePrice: isShisha ? 0 : Number(priceText),
           shishaTier: isShisha ? (form.shishaTier ?? "normal") : null,
+          section: isShisha ? null : form.section?.trim().replace(/\s+/g, " ") || null,
         },
       },
       {
@@ -249,7 +278,7 @@ function MenuItemSheet({
             ariaLabel="Category"
             stretch
             value={form.categoryId}
-            onChange={(c) => setForm((f) => ({ ...f, categoryId: c, shishaTier: c === "shisha" ? (f.shishaTier ?? "normal") : null }))}
+            onChange={(c) => setForm((f) => ({ ...f, categoryId: c, shishaTier: c === "shisha" ? (f.shishaTier ?? "normal") : null, section: c === f.categoryId ? f.section : null }))}
             options={CATS.map((c) => ({ value: c.value, label: c.short }))}
           />
         </Field>
@@ -275,6 +304,39 @@ function MenuItemSheet({
               <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-medium text-ink-3">Rs</span>
               <Input id="m-price" inputMode="numeric" className="tabular pl-11" aria-invalid={!!priceErr} value={priceText} onChange={(e) => setPriceText(e.target.value.replace(/[^\d]/g, ""))} placeholder="0" />
             </div>
+          </Field>
+        )}
+        {!isShisha && (
+          <Field label="Section" htmlFor="m-section" hint="Groups the menu, for example Pizza or Shakes. Pick one or type a new one.">
+            <Input
+              id="m-section"
+              maxLength={40}
+              value={form.section ?? ""}
+              onChange={(e) => setForm((f) => ({ ...f, section: e.target.value }))}
+              placeholder={form.categoryId === "food" ? "e.g. Pizza" : "e.g. Shakes"}
+              autoComplete="off"
+            />
+            {knownSections.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {knownSections.map((n) => {
+                  const on = (form.section ?? "").trim().toLowerCase() === n.toLowerCase();
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setForm((f) => ({ ...f, section: n }))}
+                      className={cn(
+                        "press h-8 rounded-full border px-3 text-[13px] transition-colors",
+                        on ? "border-ink bg-ink text-bg" : "border-line bg-surface-2 text-ink-2 hover:text-ink",
+                      )}
+                    >
+                      {n}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </Field>
         )}
         <Field label="Description (optional)" htmlFor="m-desc">

@@ -40,6 +40,8 @@
 @layer base {
   html {
     background: var(--bg);
+    /* Reserve the scrollbar's space so short and long pages line up. */
+    scrollbar-gutter: stable;
     -webkit-tap-highlight-color: transparent;
   }
   body {
@@ -151,17 +153,26 @@
   animation: live-pulse 2s ease-in-out infinite;
 }
 
-/* Theme switch: crossfade the whole page with the View Transitions API. */
+/* Theme switch (see src/lib/theme-switch.ts).
+   reveal: the new theme grows as a circle from where it was tapped.
+   fade:   a plain crossfade (reduced motion, or no tap point). */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 420ms;
+  animation-duration: 480ms;
   animation-timing-function: var(--ease-out);
+  mix-blend-mode: normal;
 }
-::view-transition-new(root) {
+[data-theme-switch="reveal"]::view-transition-old(root) {
+  animation: none;
+}
+[data-theme-switch="reveal"]::view-transition-new(root) {
   animation-name: theme-reveal;
 }
-::view-transition-old(root) {
-  animation: none;
+[data-theme-switch="fade"]::view-transition-old(root) {
+  animation: theme-fade-out 280ms ease both;
+}
+[data-theme-switch="fade"]::view-transition-new(root) {
+  animation: theme-fade-in 280ms ease both;
 }
 @keyframes theme-reveal {
   from {
@@ -170,6 +181,29 @@
   to {
     clip-path: circle(150vmax at var(--vt-x, 100%) var(--vt-y, 0%));
   }
+}
+@keyframes theme-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes theme-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Fallback for browsers without view transitions. */
+.theme-fading,
+.theme-fading *,
+.theme-fading *::before,
+.theme-fading *::after {
+  transition:
+    background-color 300ms ease,
+    border-color 300ms ease,
+    color 300ms ease,
+    fill 300ms ease,
+    stroke 300ms ease,
+    box-shadow 300ms ease !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -180,7 +214,9 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  ::view-transition-new(root) {
-    animation: none;
+  /* A crossfade isn't motion, so the theme still fades gently. */
+  [data-theme-switch]::view-transition-old(root),
+  [data-theme-switch]::view-transition-new(root) {
+    animation-duration: 280ms !important;
   }
 }

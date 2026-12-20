@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react";
 import { ThemeProvider, useTheme } from "next-themes";
 import { useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "sonner";
+import { registerThemeSetter } from "@/lib/theme-switch";
 
 function ThemedToaster() {
   const { resolvedTheme } = useTheme();
@@ -23,6 +24,13 @@ function ThemedToaster() {
       }}
     />
   );
+}
+
+/** Lets `switchTheme` (src/lib/theme-switch.ts) change the theme from anywhere. */
+function ThemeSetterBridge() {
+  const { setTheme } = useTheme();
+  useEffect(() => registerThemeSetter(setTheme), [setTheme]);
+  return null;
 }
 
 /** Keeps the mobile browser bar matched to --bg from theme.css (no duplicated hex). */
@@ -56,12 +64,13 @@ export function Providers({ children }: { children: ReactNode }) {
       }),
   );
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <QueryClientProvider client={client}>
         <MotionConfig reducedMotion="user">
           {children}
           <ThemedToaster />
           <ThemeColorSync />
+          <ThemeSetterBridge />
         </MotionConfig>
       </QueryClientProvider>
     </ThemeProvider>

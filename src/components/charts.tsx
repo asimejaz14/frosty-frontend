@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { formatBusinessDateShort, formatCompact, formatHourLabel, formatNumber, formatPKR, formatWeekday } from "@/lib/format";
+import { formatBusinessDateShort, formatCompact, formatHourLabel, formatNumber, formatPKR, formatWeekday, pluralize } from "@/lib/format";
 import { ease } from "@/lib/motion";
 import type { DaySeriesPoint, HourBucket, RankedEntry } from "@/lib/types";
 
@@ -32,7 +32,7 @@ export function HourlyBars({ data, currentSlot }: { data: HourBucket[]; currentS
               onMouseEnter={() => setHover(i)}
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
-              aria-label={`${formatHourLabel(d.hour)}: ${formatPKR(d.revenue)}, ${d.orders} orders`}
+              aria-label={`${formatHourLabel(d.hour)}: ${hourSummary(d)}`}
               className="group relative flex h-full flex-1 cursor-default items-end justify-center"
             >
               <span
@@ -84,13 +84,19 @@ export function HourlyBars({ data, currentSlot }: { data: HourBucket[]; currentS
             <p className="text-[11px] text-inverse-ink-2">
               {formatHourLabel(shown.hour)} to {formatHourLabel((shown.hour + 1) % 24)}
             </p>
-            <p className="tabular text-sm font-semibold">{formatPKR(shown.revenue)}</p>
-            <p className="text-[11px] text-inverse-ink-2">{shown.orders} orders started</p>
+            <p className="tabular text-sm font-semibold">{formatPKR(shown.revenue)} collected</p>
+            <p className="text-[11px] text-inverse-ink-2">{shown.paidOrders ? `from ${pluralize(shown.paidOrders, "paid order")}` : "No orders paid"}</p>
+            <p className="text-[11px] text-inverse-ink-2">{shown.orders ? `${pluralize(shown.orders, "order")} started` : "No orders started"}</p>
           </motion.div>
         )}
       </AnimatePresence>
     </div>
   );
+}
+
+/** "Rs 5,690 collected from 2 paid orders, 3 orders started" for screen readers. */
+function hourSummary(d: HourBucket) {
+  return `${formatPKR(d.revenue)} collected from ${pluralize(d.paidOrders, "paid order")}, ${pluralize(d.orders, "order")} started`;
 }
 
 /** Two-part ring for cash vs online collections. */
@@ -175,9 +181,9 @@ export function RankBars({
         <motion.li
           key={r.key}
           layout
-          initial={reduce ? false : { opacity: 0, y: 6 }}
+          initial={reduce ? false : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, delay: reduce ? 0 : i * 0.04, ease: ease.out }}
+          transition={{ duration: 0.26, delay: reduce ? 0 : Math.min(i, 14) * 0.03, ease: ease.out }}
           className="grid grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-x-3"
         >
           <span className="tabular text-xs font-medium text-ink-3">{i + 1}</span>

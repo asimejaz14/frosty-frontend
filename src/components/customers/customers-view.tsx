@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { businessDateOf } from "@/lib/business-day";
 import { cn } from "@/lib/cn";
 import { formatBusinessDateShort, formatDateTime } from "@/lib/format";
-import { fadeUp, staggerParent } from "@/lib/motion";
+import { fadeUp, rowIn, staggerParent } from "@/lib/motion";
 import { useCustomers, useSaveCustomer } from "@/lib/queries";
 import type { CustomerWithStats } from "@/lib/types";
 import { useOnChange } from "@/lib/hooks";
@@ -122,15 +122,13 @@ export function CustomersView() {
               {rows.slice(0, limit).map((c, i) => (
                 <motion.li
                   key={c.id}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: { delay: Math.min(i, 12) * 0.015 } }}
+                  {...rowIn(i)}
                   className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 border-b border-line/70 px-4 py-3 last:border-0 sm:px-6 md:grid-cols-[minmax(0,1fr)_120px_200px_160px_56px]"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <Avatar name={c.name} size={36} />
                     <div className="min-w-0">
                       <p className="truncate text-[15px] font-medium">{c.name}</p>
-                      <p className="font-mono text-[11px] text-ink-3">{c.id}</p>
                     </div>
                   </div>
                   <p className="text-right">
@@ -210,16 +208,15 @@ function CustomerSheet({ customer, open, onOpenChange }: { customer: CustomerWit
           <Input id="c-name" autoFocus value={name} aria-invalid={!!err} onChange={(e) => setName(e.target.value)} placeholder="e.g. Hira Malik" />
         </Field>
         {customer && (
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[16px] border border-line bg-line">
+          <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-[16px] border border-line bg-line">
             {[
               ["Completed visits", String(customer.visits)],
               ["Last visit", customer.lastVisitAt ? formatDateTime(customer.lastVisitAt) : "None yet"],
               ["Customer since", formatBusinessDateShort(businessDateOf(customer.createdAt))],
-              ["Record ID", customer.id],
             ].map(([k, v]) => (
               <div key={k} className="bg-surface p-4">
                 <dt className="text-xs text-ink-3">{k}</dt>
-                <dd className={cn("mt-1 text-sm font-medium", k === "Record ID" && "font-mono text-xs")}>{v}</dd>
+                <dd className="mt-1 text-sm font-medium">{v}</dd>
               </div>
             ))}
           </dl>

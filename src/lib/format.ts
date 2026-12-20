@@ -17,28 +17,20 @@ const timeFmt = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
 });
-const dateTimeFmt = new Intl.DateTimeFormat("en-GB", {
-  timeZone: DEFAULT_CLOCK.tz,
-  day: "numeric",
-  month: "short",
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-});
-const fullDateTimeFmt = new Intl.DateTimeFormat("en-GB", {
-  timeZone: DEFAULT_CLOCK.tz,
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  second: "2-digit",
-  hour12: true,
-});
+// Dates "20 Dec", times "6:23 PM": the same time style everywhere.
+const dayMonthFmt = new Intl.DateTimeFormat("en-GB", { timeZone: DEFAULT_CLOCK.tz, day: "numeric", month: "short" });
+const dayMonthYearFmt = new Intl.DateTimeFormat("en-GB", { timeZone: DEFAULT_CLOCK.tz, day: "numeric", month: "short", year: "numeric" });
+const timeSecondsFmt = new Intl.DateTimeFormat("en-US", { timeZone: DEFAULT_CLOCK.tz, hour: "numeric", minute: "2-digit", second: "2-digit" });
 
 export const formatTime = (iso: string) => timeFmt.format(new Date(iso));
-export const formatDateTime = (iso: string) => dateTimeFmt.format(new Date(iso));
-export const formatFullDateTime = (iso: string) => fullDateTimeFmt.format(new Date(iso));
+export const formatDateTime = (iso: string) => {
+  const d = new Date(iso);
+  return `${dayMonthFmt.format(d)}, ${timeFmt.format(d)}`;
+};
+export const formatFullDateTime = (iso: string) => {
+  const d = new Date(iso);
+  return `${dayMonthYearFmt.format(d)}, ${timeSecondsFmt.format(d)}`;
+};
 
 /** Calendar-style formatting of a business date key (YYYY-MM-DD). */
 function keyToDate(key: string) {
@@ -88,10 +80,17 @@ export function initials(name: string) {
     .join("");
 }
 
-export function orderLabel(o: { customerName?: string; tableNumber?: string }) {
+type Named = { customerName?: string | null; tableNumber?: string | null };
+
+/** Customer and table together: "Hira Malik, Table 7", "Table 7" or "Hira Malik". */
+export function orderLabel(o: Named) {
   if (o.customerName && o.tableNumber) return `${o.customerName}, Table ${o.tableNumber}`;
-  if (o.customerName) return o.customerName;
-  return `Table ${o.tableNumber}`;
+  return orderName(o);
+}
+
+/** What staff call an order: its customer, else its table ("Table 7"), else "Walk-in". */
+export function orderName(o: Named) {
+  return o.customerName || (o.tableNumber ? `Table ${o.tableNumber}` : "Walk-in");
 }
 
 export function pluralize(n: number, one: string, many = `${one}s`) {

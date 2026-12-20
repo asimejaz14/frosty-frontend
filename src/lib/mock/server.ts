@@ -15,6 +15,7 @@ import {
 import { USERNAME_RE, USERNAME_RULE } from "../username";
 import type {
   AddItemInput,
+  OrderItem,
   AuditEvent,
   AuditQuery,
   CheckoutInput,
@@ -313,6 +314,8 @@ export const settings = {
 const tierOf = (id?: ShishaTierId | null) => load().shishaTiers.find((t) => t.id === (id ?? "normal"));
 const tierPrice = (id?: ShishaTierId | null) => tierOf(id)?.price ?? 0;
 const tierName = (id?: ShishaTierId | null) => tierOf(id)?.name ?? "Normal";
+/** A line as the backend's audit log names it: "Premium shisha: Mint + Paan", or the item name. */
+const auditName = (line: Pick<OrderItem, "kind" | "shishaTier" | "name">) => (line.kind === "shisha" ? `${tierName(line.shishaTier)} shisha: ${line.name}` : line.name);
 
 export const menu = {
   categories() {
@@ -348,6 +351,7 @@ export const menu = {
   },
   create(input: MenuItemInput): MenuItem {
     if (!input.name.trim()) throw new ApiError("Name is required");
+    cleanSection(input.section);
     const shisha = input.categoryId === "shisha";
     if (shisha && !input.shishaTier) throw new ApiError("Choose Normal or Premium for this flavor");
     if (!shisha && !(input.basePrice > 0)) throw new ApiError("Price must be greater than zero");
@@ -356,6 +360,7 @@ export const menu = {
       id: nextId("itm"), ...input, name: input.name.trim(),
       basePrice: shisha ? tierPrice(input.shishaTier) : input.basePrice,
       shishaTier: shisha ? input.shishaTier : null,
+      section: shisha ? null : cleanSection(input.section),
       createdAt: at, updatedAt: at,
     };
     load().menu.push(item);
@@ -369,8 +374,14 @@ export const menu = {
     if (patch.name !== undefined && !patch.name.trim()) throw new ApiError("Name is required");
     const shisha = (patch.categoryId ?? item.categoryId) === "shisha";
     patch = { ...patch };
-    if (shisha) delete patch.basePrice;
-    else if (patch.basePrice !== undefined && !(patch.basePrice > 0)) throw new ApiError("Price must be greater than zero");
+    if (shisha) {
+      delete patch.basePrice;
+      // Flavors never have a section; moving an item into shisha clears it.
+      patch.section = null;
+    } else {
+      if (patch.section !== undefined) patch.section = cleanSection(patch.section);
+      if (patch.basePrice !== undefined && !(patch.basePrice > 0)) throw new ApiError("Price must be greater than zero");
+    }
     if (shisha && patch.shishaTier === null) throw new ApiError("Choose Normal or Premium for this flavor");
     const keys = (Object.keys(patch) as (keyof MenuItemInput)[]).filter((k) => patch[k] !== undefined && (patch[k] ?? null) !== (item[k] ?? null));
     if (!keys.length) return item;
@@ -379,12 +390,19 @@ export const menu = {
       prev: keys.map((k) => `${k}: ${item[k] ?? "none"}`).join(", "),
       next: keys.map((k) => `${k}: ${patch[k] ?? "none"}`).join(", "),
     });
-    for (const k of keys) Object.assign(item, { [k]: patch[k] ?? undefined });
+    for (const k of keys) Object.assign(item, { [k]: patch[k] ?? (k === "section" ? null : undefined) });
     item.updatedAt = nowIso();
     persist();
     return item;
   },
 };
+
+/** Section as the backend stores it: trimmed, inner spaces collapsed, empty as null, at most 40 characters. */
+function cleanSection(section: string | null | undefined): string | null {
+  const s = section?.trim().replace(/\s+/g, " ") || null;
+  if (s && s.length > 40) throw new ApiError("Section can be up to 40 characters", 422);
+  return s;
+}
 
 /* ------------------------------------------------------------------ */
 /* Customers                                                           */
@@ -606,7 +624,7 @@ export const orders = {
     if (!line) throw new ApiError("Line not found", 404);
     if (quantity <= 0) return orders.removeItem(orderId, lineId);
     if (quantity === line.quantity) return o;
-    audit({ type: "item.quantity_changed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: String(line.quantity), next: String(quantity), details: line.name });
+    audit({ type: "item.quantity_changed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: String(line.quantity), next: String(quantity), details: auditName(line) });
     line.quantity = quantity;
     o.updatedAt = nowIso();
     recalc(o);
@@ -620,7 +638,7 @@ export const orders = {
     if (!line) throw new ApiError("Line not found", 404);
     if (!(unitPrice >= 0) || !Number.isFinite(unitPrice)) throw new ApiError("Enter a valid price");
     if (unitPrice === line.unitPrice) return o;
-    audit({ type: "item.price_changed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: String(line.unitPrice), next: String(unitPrice), details: line.name });
+    audit({ type: "item.price_changed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: String(line.unitPrice), next: String(unitPrice), details: auditName(line) });
     line.unitPrice = Math.round(unitPrice);
     o.updatedAt = nowIso();
     recalc(o);
@@ -633,7 +651,7 @@ export const orders = {
     const line = o.items.find((i) => i.id === lineId);
     if (!line) throw new ApiError("Line not found", 404);
     o.items = o.items.filter((i) => i.id !== lineId);
-    audit({ type: "item.removed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: `${line.quantity} × ${line.name}`, details: reason });
+    audit({ type: "item.removed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: `${line.quantity} × ${auditName(line)}`, details: reason });
     o.updatedAt = nowIso();
     recalc(o);
     persist();
@@ -780,11 +798,16 @@ export const reports = {
       prevTotals.revenue = prev.reduce((s, o) => s + (o.status === "completed" && o.completedAt! <= cutoff ? o.total : 0), 0);
     }
 
-    const hourly: HourBucket[] = Array.from({ length: 24 }, (_, slot) => ({ slot, hour: (slot + c.startHour) % 24, revenue: 0, orders: 0 }));
+    const hourly: HourBucket[] = Array.from({ length: 24 }, (_, slot) => ({ slot, hour: (slot + c.startHour) % 24, revenue: 0, orders: 0, paidOrders: 0 }));
     for (const o of day) {
-      const b = hourly[businessSlotOf(o.createdAt, c)]!;
-      b.orders++;
-      if (o.status === "completed") b.revenue += o.total;
+      hourly[businessSlotOf(o.createdAt, c)]!.orders++;
+      if (o.status === "completed" && o.completedAt) {
+        // Money lands in the hour it was paid; payment after the day ended counts in its last hour.
+        const slot = businessDateOf(o.completedAt, c) === o.businessDate ? businessSlotOf(o.completedAt, c) : 23;
+        const b = hourly[slot]!;
+        b.revenue += o.total;
+        b.paidOrders++;
+      }
     }
     const live = day.filter((o) => o.status !== "cancelled");
     return {
@@ -797,6 +820,7 @@ export const reports = {
         beverage: rank(live, "beverage").slice(0, 6),
         flavors: rankFlavors(live).slice(0, 6),
         combos: rankCombos(live).slice(0, 6),
+        shisha: rank(live, "shisha").slice(0, 6),
       },
       runningOrders: all.filter((o) => o.status === "running").sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)),
     };

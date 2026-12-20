@@ -216,7 +216,7 @@ function SignedInShell({ children }: { children: ReactNode }) {
             </Link>
             <UserMenu />
             <span className="ml-2 hidden sm:block">
-              <Button variant="accent" icon={<Plus weight="bold" />} onClick={openNewOrder} title="Start a new order for a customer or table">
+              <Button variant="accent" icon={<Plus weight="bold" />} onClick={openNewOrder} title="Start a new order (shortcut: N)" aria-keyshortcuts="n">
                 New order
               </Button>
             </span>

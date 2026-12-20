@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { businessDayWindow, formatBusinessDateShort, formatRange } from "@/lib/format";
 import type { DateRange } from "@/lib/types";
 import { Button, IconButton } from "./button";
-import { inputClass } from "./form";
+import { Calendar } from "./calendar";
 import { Popover } from "./overlay";
 import { useMounted, useOnChange } from "@/lib/hooks";
 
@@ -32,23 +32,51 @@ export function useToday() {
 /** Previous / next business day stepper. */
 export function DayStepper({ value, onChange, max }: { value: string; onChange: (d: string) => void; max: string }) {
   const isMax = value >= max;
+  const [open, setOpen] = useState(false);
   return (
     <div className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1">
       <IconButton label="Previous business day" size="sm" onClick={() => onChange(addDays(value, -1))}>
         <CaretLeft weight="bold" />
       </IconButton>
-      <label className="relative flex h-8 min-w-[132px] cursor-pointer items-center justify-center gap-2 rounded-full px-2 text-sm font-medium hover:bg-surface-2">
-        <CalendarBlank className="size-4 text-ink-3" />
-        <span className="tabular">{value === max ? "Today" : formatBusinessDateShort(value)}</span>
-        <input
-          type="date"
-          aria-label="Business date"
-          value={value}
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        align="center"
+        className="w-[300px] p-3"
+        trigger={
+          <button
+            type="button"
+            aria-label={`Business date: ${formatBusinessDateShort(value)}. Choose another day`}
+            className="press flex h-8 min-w-[132px] items-center justify-center gap-2 rounded-full px-2 text-sm font-medium hover:bg-surface-2"
+          >
+            <CalendarBlank className="size-4 text-ink-3" />
+            <span className="tabular">{value === max ? "Today" : formatBusinessDateShort(value)}</span>
+          </button>
+        }
+      >
+        <Calendar
+          from={value}
+          to={value}
           max={max}
-          onChange={(e) => e.target.value && onChange(e.target.value)}
-          className="absolute inset-0 cursor-pointer opacity-0"
+          today={max}
+          onPick={(d) => {
+            onChange(d);
+            setOpen(false);
+          }}
         />
-      </label>
+        {value !== max && (
+          <button
+            type="button"
+            onClick={() => {
+              onChange(max);
+              setOpen(false);
+            }}
+            className="press mt-2 h-9 w-full rounded-[10px] text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink"
+          >
+            Back to today
+          </button>
+        )}
+      </Popover>
       <IconButton label="Next business day" size="sm" disabled={isMax} onClick={() => onChange(addDays(value, 1))}>
         <CaretRight weight="bold" />
       </IconButton>
@@ -102,7 +130,7 @@ export function RangePicker({
       open={open}
       onOpenChange={setOpen}
       align="end"
-      className="w-[300px] p-3"
+      className="w-[320px] p-3"
       trigger={
         <button
           type="button"
@@ -140,10 +168,26 @@ export function RangePicker({
       </div>
       <div className="mt-3 border-t border-line pt-3">
         <p className="mb-2 text-xs font-medium text-ink-3">Custom business dates</p>
-        <div className="grid grid-cols-2 gap-2">
-          <input type="date" aria-label="From" value={from} max={today} onChange={(e) => setFrom(e.target.value)} className={cn(inputClass, "h-9 px-3 text-[13px]")} />
-          <input type="date" aria-label="To" value={to} max={today} onChange={(e) => setTo(e.target.value)} className={cn(inputClass, "h-9 px-3 text-[13px]")} />
-        </div>
+        <Calendar
+          rangeMode
+          from={from || null}
+          to={to || null}
+          max={today}
+          today={today}
+          onPick={(d) => {
+            // First tap starts a new range; the second closes it (in either direction).
+            if (!from || to) {
+              setFrom(d);
+              setTo("");
+            } else if (d < from) {
+              setTo(from);
+              setFrom(d);
+            } else setTo(d);
+          }}
+        />
+        <p className="tabular mt-2 text-center text-[13px] text-ink-2" aria-live="polite">
+          {from && to ? formatRange(from, to) : from ? `${formatBusinessDateShort(from)} → pick the last day` : "Pick the first day"}
+        </p>
         <Button
           variant="primary"
           size="sm"

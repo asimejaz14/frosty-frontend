@@ -11,8 +11,8 @@ import { DayStepper, useNow, useToday } from "@/components/ui/date";
 import { SearchInput, Segmented } from "@/components/ui/form";
 import { businessSlotOf, getClock } from "@/lib/business-day";
 import { cn } from "@/lib/cn";
-import { clockLabel, formatBusinessDate, formatElapsed, formatPKR, pluralize } from "@/lib/format";
-import { ease, fadeUp, listItem, staggerParent } from "@/lib/motion";
+import { clockLabel, formatBusinessDate, formatElapsed, formatPKR, orderName, pluralize } from "@/lib/format";
+import { ease, fadeUp, listItem, rowIn, staggerParent } from "@/lib/motion";
 import { useDashboard, useMe } from "@/lib/queries";
 import type { DashboardData, Order, Totals } from "@/lib/types";
 
@@ -67,7 +67,7 @@ export function DashboardView() {
         <Panel className="lg:col-span-7">
           <PanelHeader
             title="Revenue by hour"
-            subtitle={isToday ? "Completed orders by the hour they started. The live hour is highlighted." : "Completed orders by the hour they started."}
+            subtitle={`Money collected in each hour, by when it was paid.${isToday ? " The live hour is highlighted." : ""}`}
             action={
               data && (
                 <span className="flex items-center gap-3 text-xs text-ink-3">
@@ -90,12 +90,9 @@ export function DashboardView() {
       <motion.div variants={fadeUp} className="grid gap-5 lg:grid-cols-2">
         <TopSellers
           title="Shisha"
-          subtitle="Most requested flavors and mixes"
+          subtitle="Most requested flavors, alone or mixed"
           data={data}
-          tabs={[
-            { value: "flavors", label: "Flavors" },
-            { value: "combos", label: "Combinations" },
-          ]}
+          tabs={[{ value: "shisha", label: "Flavors" }]}
         />
         <TopSellers
           title="Kitchen and bar"
@@ -112,8 +109,8 @@ export function DashboardView() {
 }
 
 function Delta({ now, before, label, invert }: { now: number; before: number; label: string; invert?: boolean }) {
-  if (!before && !now) return <span className="text-xs text-current/60">No activity {label}</span>;
-  if (!before) return <span className="text-xs opacity-70">First sales {label.replace("vs ", "since ")}</span>;
+  if (!before && !now) return <span className="text-xs text-current/60">None {label.replace("vs ", "now or ")}</span>;
+  if (!before) return <span className="text-xs opacity-70">None {label.replace("vs ", "by ")}</span>;
   const pct = ((now - before) / before) * 100;
   if (Math.abs(pct) < 0.05)
     return (
@@ -278,7 +275,7 @@ function RunningBoard({ orders, loading, now }: { orders?: Order[]; loading: boo
         }
         subtitle="Orders still waiting for payment, oldest first"
         action={
-          <Link href="/orders?status=running" className="group flex items-center gap-1 text-sm font-medium text-ink-2 hover:text-ink">
+          <Link href="/orders?status=running" className="group -my-1.5 flex min-h-8 items-center gap-1 rounded-full px-1 text-sm font-medium text-ink-2 hover:text-ink">
             All orders
             <ArrowRight weight="bold" className="size-3.5 transition-transform group-hover:translate-x-0.5" />
           </Link>
@@ -302,11 +299,11 @@ function RunningBoard({ orders, loading, now }: { orders?: Order[]; loading: boo
         ) : (
           <ul className="flex flex-col">
             <AnimatePresence initial={false}>
-              {filtered.map((o) => {
+              {filtered.map((o, i) => {
                 const mins = (now - new Date(o.createdAt).getTime()) / 60000;
                 const qty = o.items.reduce((s, i) => s + i.quantity, 0);
                 return (
-                  <motion.li key={o.id} layout {...listItem}>
+                  <motion.li key={o.id} layout {...listItem} {...rowIn(i)}>
                     <Link
                       href={`/orders/${o.id}`}
                       className="group flex items-center gap-3 rounded-[14px] px-2 py-2.5 transition-colors duration-150 hover:bg-surface-2"
@@ -328,7 +325,7 @@ function RunningBoard({ orders, loading, now }: { orders?: Order[]; loading: boo
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
-                          <span className="truncate text-sm font-semibold">{o.customerName ?? "Walk-in"}</span>
+                          <span className="truncate text-sm font-semibold">{orderName(o)}</span>
                           <span className="tabular text-xs text-ink-3">#{o.number}</span>
                         </span>
                         <span className="mt-0.5 block text-xs text-ink-3">
@@ -351,7 +348,7 @@ function RunningBoard({ orders, loading, now }: { orders?: Order[]; loading: boo
   );
 }
 
-function TopSellers<T extends "flavors" | "combos" | "food" | "beverage">({
+function TopSellers<T extends "shisha" | "food" | "beverage">({
   title,
   subtitle,
   data,
@@ -368,7 +365,7 @@ function TopSellers<T extends "flavors" | "combos" | "food" | "beverage">({
       <PanelHeader
         title={title}
         subtitle={subtitle}
-        action={<Segmented ariaLabel={`${title} ranking`} size="sm" options={tabs} value={tab} onChange={setTab} />}
+        action={tabs.length > 1 ? <Segmented ariaLabel={`${title} ranking`} size="sm" options={tabs} value={tab} onChange={setTab} /> : undefined}
       />
       <div className="px-5 pb-6 pt-6 sm:px-6">
         {data ? (
@@ -381,9 +378,9 @@ function TopSellers<T extends "flavors" | "combos" | "food" | "beverage">({
               transition={{ duration: 0.18, ease: ease.out }}
             >
               <RankBars
-                data={data.popular[tab]}
+                data={tab === "shisha" ? data.popular.shisha : data.popular[tab as "food" | "beverage"]}
                 limit={6}
-                emptyLabel={tab === "combos" ? "No mixed shishas yet today" : "Nothing sold yet on this day"}
+                emptyLabel={tab === "shisha" ? "No shisha sold yet on this day" : "Nothing sold yet on this day"}
               />
             </motion.div>
           </AnimatePresence>

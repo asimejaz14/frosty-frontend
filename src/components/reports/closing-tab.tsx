@@ -29,8 +29,7 @@ function closingTable(r: ClosingReport): ExportTable<[string, string | number]> 
     ["Food quantity sold", r.quantities.food],
     ["Beverage quantity sold", r.quantities.beverage],
     ["Shisha quantity sold", r.quantities.shisha],
-    ...r.flavors.slice(0, 5).map((f, i) => [`Top flavor ${i + 1}`, `${f.label} (${f.quantity})`] as [string, string]),
-    ...r.combos.slice(0, 5).map((f, i) => [`Top combination ${i + 1}`, `${f.label} (${f.quantity})`] as [string, string]),
+    ...r.items.shisha.slice(0, 5).map((f, i) => [`Top shisha ${i + 1}`, `${f.label} (${f.quantity})`] as [string, string]),
     ["Price-adjusted lines", r.adjustments.length],
     ["Net price adjustment (PKR)", r.adjustments.reduce((s, a) => s + a.difference, 0)],
   ];
@@ -130,12 +129,9 @@ export function ClosingTab({ today }: { today: string }) {
             </Block>
           </div>
 
-          <div className="grid gap-px border-t border-line bg-line lg:grid-cols-3">
-            <Block title="Popular flavors">
-              <RankBars data={r.flavors} limit={5} emptyLabel="No shishas completed" />
-            </Block>
-            <Block title="Popular combinations">
-              <RankBars data={r.combos} limit={5} emptyLabel="No mixed shishas completed" />
+          <div className="grid gap-px border-t border-line bg-line lg:grid-cols-2">
+            <Block title="Popular shisha flavors">
+              <RankBars data={r.items.shisha} limit={5} emptyLabel="No shishas completed" />
             </Block>
             <Block title="Price adjustments">
               {r.adjustments.length === 0 ? (

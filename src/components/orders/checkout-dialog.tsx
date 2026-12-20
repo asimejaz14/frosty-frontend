@@ -2,7 +2,7 @@
 
 import { Check, CheckCircle, DeviceMobile, Money as MoneyIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/form";
@@ -20,6 +20,7 @@ export function CheckoutDialog({ order, open, onOpenChange }: { order: Order; op
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const [amount, setAmount] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const confirmRef = useRef<HTMLButtonElement>(null);
 
   useOnChange(open, (o) => {
     if (!o) return;
@@ -56,6 +57,19 @@ export function CheckoutDialog({ order, open, onOpenChange }: { order: Order; op
       description="Take the money from the customer first, then record it here. This app doesn't charge cards."
       footer={
         <>
+          {!confirmed && !short && (
+            // Says why Complete is disabled; the tick box may be below the fold on short screens.
+            <button
+              type="button"
+              onClick={() => {
+                confirmRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                confirmRef.current?.focus({ preventScroll: true });
+              }}
+              className="mr-auto hidden text-left text-xs text-ink-3 underline decoration-dotted underline-offset-2 hover:text-ink sm:block"
+            >
+              Tick “money received” to complete
+            </button>
+          )}
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Back to ticket
           </Button>
@@ -164,6 +178,7 @@ export function CheckoutDialog({ order, open, onOpenChange }: { order: Order; op
         </AnimatePresence>
 
         <button
+          ref={confirmRef}
           type="button"
           role="checkbox"
           aria-checked={confirmed}

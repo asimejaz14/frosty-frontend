@@ -32,3 +32,15 @@ export const listItem = {
   animate: { opacity: 1, y: 0, transition: { duration: 0.24, ease: ease.out } },
   exit: { opacity: 0, x: -12, transition: { duration: 0.16, ease: ease.out } },
 };
+
+/**
+ * Rows that rise in one after another, quickly: 30 ms apart, with the delay
+ * capped so even a long list is fully in within about half a second. Rows
+ * mounted later (search results, a new order) rise in the same way.
+ */
+export function rowIn(i: number) {
+  return {
+    initial: { opacity: 0, y: 10 },
+    animate: { opacity: 1, y: 0, transition: { duration: 0.26, ease: ease.out, delay: Math.min(i, 14) * 0.03 } },
+  };
+}

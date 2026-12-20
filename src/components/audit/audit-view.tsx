@@ -14,6 +14,7 @@ import { businessDateOf } from "@/lib/business-day";
 import { cn } from "@/lib/cn";
 import { auditTable } from "@/lib/export";
 import { formatBusinessDate, formatTime } from "@/lib/format";
+import { rowIn } from "@/lib/motion";
 import { useAudit } from "@/lib/queries";
 import type { AuditEvent, AuditEventType, AuditQuery } from "@/lib/types";
 import { Change, describe, EVENT_META, EventIcon } from "./event-row";
@@ -67,7 +68,7 @@ export function AuditView() {
         }
       />
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="scrollbar-none -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <Segmented
             ariaLabel="Event type"
@@ -84,7 +85,7 @@ export function AuditView() {
             ]}
           />
         </div>
-        <SearchInput value={search} onChange={setSearch} placeholder="Order, item, person or note" className="lg:w-72" />
+        <SearchInput value={search} onChange={setSearch} placeholder="Order, item, person or note" className="xl:w-72" />
       </div>
 
       <Panel className="overflow-hidden">
@@ -113,8 +114,7 @@ export function AuditView() {
                     return (
                       <motion.li
                         key={e.id}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1, transition: { delay: Math.min(i, 10) * 0.012 } }}
+                        {...rowIn(i)}
                         className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-b border-line/60 px-4 py-3 last:border-0 sm:px-6 lg:grid-cols-[88px_200px_110px_minmax(0,1fr)_150px] lg:items-center lg:gap-4"
                       >
                         <span className="tabular hidden text-[13px] text-ink-3 lg:block">{formatTime(e.at)}</span>

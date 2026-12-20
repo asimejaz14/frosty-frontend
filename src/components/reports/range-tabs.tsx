@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowDownRight, ArrowUpRight, FileCsv, FileXls, Tag } from "@phosphor-icons/react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import { AnimatedNumber, Avatar, EmptyState, Money, Panel, PanelHeader, Skeleton
 import { ExportMenu } from "@/components/ui/export-menu";
 import { Segmented } from "@/components/ui/form";
 import { previousRange } from "@/lib/business-day";
+import { rowIn } from "@/lib/motion";
 import { cn } from "@/lib/cn";
 import { exportTable, REPORTS, type ExportFormat } from "@/lib/export";
 import { formatBusinessDateShort, formatDateTime, formatNumber, formatPKR, formatRange } from "@/lib/format";
@@ -145,8 +147,8 @@ function SalesTable({ rows, unit = "sold" }: { rows: RankedEntry[]; unit?: strin
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => (
-          <tr key={r.key} className="border-b border-line/60 last:border-0 hover:bg-surface-2">
+        {rows.map((r, i) => (
+          <motion.tr key={r.key} {...rowIn(i)} className="border-b border-line/60 last:border-0 hover:bg-surface-2">
             <td className="py-2.5 pl-5 font-medium sm:pl-6">{r.label}</td>
             <td className="tabular px-3 py-2.5 text-right">{formatNumber(r.quantity)}</td>
             <td className="px-3 py-2.5 text-right"><Money value={r.sales} /></td>
@@ -158,7 +160,7 @@ function SalesTable({ rows, unit = "sold" }: { rows: RankedEntry[]; unit?: strin
                 <span className="tabular w-10 text-right text-xs text-ink-3">{total ? ((r.sales / total) * 100).toFixed(0) : 0}%</span>
               </div>
             </td>
-          </tr>
+          </motion.tr>
         ))}
       </tbody>
       <tfoot>
@@ -270,7 +272,7 @@ export function CustomersTab({ range }: { range: DateRange }) {
         ) : (
           <ol>
             {c.frequent.map((f, i) => (
-              <li key={f.id} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 border-t border-line/70 px-5 py-3 sm:grid-cols-[24px_minmax(0,1fr)_120px_120px_200px] sm:px-6">
+              <motion.li key={f.id} {...rowIn(i)} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 border-t border-line/70 px-5 py-3 sm:grid-cols-[24px_minmax(0,1fr)_120px_120px_200px] sm:px-6">
                 <span className="tabular text-xs text-ink-3">{i + 1}</span>
                 <span className="flex min-w-0 items-center gap-3">
                   <Avatar name={f.name} size={32} />
@@ -279,7 +281,7 @@ export function CustomersTab({ range }: { range: DateRange }) {
                 <span className="text-right text-sm"><span className="tabular font-semibold">{f.periodVisits}</span> <span className="text-ink-3">in range</span></span>
                 <span className="hidden text-right text-sm text-ink-2 sm:block"><span className="tabular">{f.visits}</span> all time</span>
                 <span className="hidden text-right text-sm text-ink-3 sm:block">{f.lastVisitAt ? formatDateTime(f.lastVisitAt) : ""}</span>
-              </li>
+              </motion.li>
             ))}
           </ol>
         )}
@@ -329,7 +331,7 @@ export function AdjustmentsTab({ range }: { range: DateRange }) {
             </thead>
             <tbody>
               {rows.slice(0, 150).map((a, i) => (
-                <tr key={`${a.orderId}-${i}`} className="border-b border-line/60 last:border-0 hover:bg-surface-2">
+                <motion.tr key={`${a.orderId}-${i}`} {...rowIn(i)} className="border-b border-line/60 last:border-0 hover:bg-surface-2">
                   <td className="py-2.5 pl-5 sm:pl-6">
                     <Link href={`/orders/${a.orderId}`} className="tabular font-semibold hover:underline">#{a.orderNumber}</Link>
                     <span className="ml-2 text-xs text-ink-3">{formatBusinessDateShort(a.businessDate)}</span>
@@ -342,7 +344,7 @@ export function AdjustmentsTab({ range }: { range: DateRange }) {
                   <td className={cn("tabular py-2.5 pr-6 text-right font-semibold", a.difference < 0 ? "text-accent-text" : "text-success")}>
                     {a.difference < 0 ? "−" : "+"}{formatNumber(Math.abs(a.difference))}
                   </td>
-                </tr>
+                </motion.tr>
               ))}
             </tbody>
           </table>
@@ -375,8 +377,8 @@ export function ExportsTab({ range }: { range: DateRange }) {
     <Panel className="overflow-hidden">
       <PanelHeader title="Export reports" subtitle={`Business dates ${formatRange(range.from, range.to)}. Files follow the range selected above.`} className="pb-4" />
       <ul>
-        {REPORTS.map((r) => (
-          <li key={r.id} className="flex flex-col gap-3 border-t border-line/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        {REPORTS.map((r, i) => (
+          <motion.li key={r.id} {...rowIn(i)} className="flex flex-col gap-3 border-t border-line/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
               <p className="font-medium">{r.title}</p>
               <p className="text-[13px] text-ink-3">{r.description}</p>
@@ -385,7 +387,7 @@ export function ExportsTab({ range }: { range: DateRange }) {
               <Button size="sm" icon={<FileCsv />} loading={busy === `${r.id}-csv`} onClick={() => run(r.id, "csv")}>CSV</Button>
               <Button size="sm" icon={<FileXls />} loading={busy === `${r.id}-xlsx`} onClick={() => run(r.id, "xlsx")}>Excel</Button>
             </div>
-          </li>
+          </motion.li>
         ))}
       </ul>
     </Panel>

@@ -1,21 +1,20 @@
 "use client";
 
-import { ArrowClockwise, Desktop, Moon, Sun } from "@phosphor-icons/react";
+import { Desktop, Moon, Sun } from "@phosphor-icons/react";
 import { useTheme } from "next-themes";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/data";
 import { Field, Input, Segmented } from "@/components/ui/form";
-import { Dialog } from "@/components/ui/overlay";
 import { PageHeader } from "@/components/ui/page-header";
-import { API_MODE } from "@/lib/api";
 import { businessDateOf } from "@/lib/business-day";
 import { cn } from "@/lib/cn";
 import { businessDayWindow, clockLabel, formatBusinessDate } from "@/lib/format";
-import { useResetDemo, useSettings, useUpdateSettings } from "@/lib/queries";
+import { useSettings, useUpdateSettings } from "@/lib/queries";
+import { switchTheme } from "@/lib/theme-switch";
 import { AccountSection, StaffSection } from "./staff-section";
-import { useMounted, useOnChange } from "@/lib/hooks";
+import { useMounted } from "@/lib/hooks";
 
 function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
@@ -32,18 +31,16 @@ function Section({ title, description, children }: { title: string; description:
 export function SettingsView() {
   const settings = useSettings();
   const update = useUpdateSettings();
-  const [name, setName] = useState("");
-  const [hour, setHour] = useState(4);
+  // Edits on top of the saved values; null means "not edited". Reading the
+  // saved value directly means the form is filled even when settings were
+  // already cached before this page opened.
+  const [nameDraft, setName] = useState<string | null>(null);
+  const [hourDraft, setHour] = useState<number | null>(null);
+  const name = nameDraft ?? settings.data?.businessName ?? "";
+  const hour = hourDraft ?? settings.data?.dayStartHour ?? 4;
   const mounted = useMounted();
-  const { theme, setTheme } = useTheme();
-  const reset = useResetDemo();
-  const [confirmReset, setConfirmReset] = useState(false);
-
-  useOnChange(settings.data, (d) => {
-    if (!d) return;
-    setName(d.businessName);
-    setHour(d.dayStartHour);
-  });
+  const { theme } = useTheme();
+  const pointer = useRef<{ x: number; y: number } | null>(null);
 
   const dirty = settings.data && (name.trim() !== settings.data.businessName || hour !== settings.data.dayStartHour);
   const preview = settings.data ? businessDateOf(new Date(), { tz: settings.data.timezone, startHour: hour }) : null;
@@ -63,7 +60,13 @@ export function SettingsView() {
                 if (!name.trim()) return;
                 update.mutate(
                   { businessName: name.trim(), dayStartHour: hour },
-                  { onSuccess: () => toast.success("Settings saved", { description: "The change is recorded in the audit log." }) },
+                  {
+                    onSuccess: () => {
+                      setName(null);
+                      setHour(null);
+                      toast.success("Settings saved", { description: "The change is recorded in the audit log." });
+                    },
+                  },
                 );
               }}
             >
@@ -122,16 +125,26 @@ export function SettingsView() {
 
         <Section title="Appearance" description="Light suits daytime service; dark is easier on the eyes on the terrace at night.">
           {mounted ? (
+            <div
+              className="w-fit"
+              onPointerDown={(e) => {
+                pointer.current = { x: e.clientX, y: e.clientY };
+              }}
+            >
             <Segmented
               ariaLabel="Theme"
               value={(theme as "light" | "dark" | "system") ?? "system"}
-              onChange={setTheme}
+              onChange={(t) => {
+                switchTheme(t, pointer.current);
+                pointer.current = null;
+              }}
               options={[
                 { value: "light", label: "Light", icon: <Sun /> },
                 { value: "dark", label: "Dark", icon: <Moon /> },
                 { value: "system", label: "Match device", icon: <Desktop /> },
               ]}
             />
+            </div>
           ) : (
             <Skeleton className="h-10 w-80" />
           )}
@@ -145,49 +158,8 @@ export function SettingsView() {
           <StaffSection />
         </Section>
 
-        <Section title="Data source" description="Where orders, menu and reports are read from.">
-          <div className="flex max-w-xl flex-col gap-4">
-            <div className="flex items-center justify-between rounded-[16px] border border-line p-4">
-              <div>
-                <p className="font-medium">{API_MODE === "mock" ? "Demo data in this browser" : "Live API"}</p>
-                <p className="text-sm text-ink-2">
-                  {API_MODE === "mock"
-                    ? "A local mock with sample history. Set NEXT_PUBLIC_API_MODE=http to use the backend."
-                    : process.env.NEXT_PUBLIC_API_URL ?? "/api"}
-                </p>
-              </div>
-              <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", API_MODE === "mock" ? "bg-warning-soft text-warning" : "bg-success-soft text-success")}>
-                {API_MODE === "mock" ? "Mock" : "Live"}
-              </span>
-            </div>
-            {API_MODE === "mock" && (
-              <div>
-                <Button variant="secondary" icon={<ArrowClockwise weight="bold" />} onClick={() => setConfirmReset(true)}>
-                  Restore demo data
-                </Button>
-              </div>
-            )}
-          </div>
-        </Section>
       </div>
 
-      <Dialog
-        open={confirmReset}
-        onOpenChange={setConfirmReset}
-        size="sm"
-        title="Restore demo data?"
-        description="Orders, customers, menu edits and audit history created in this browser will be replaced with fresh sample data. This cannot be undone."
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setConfirmReset(false)}>Keep my data</Button>
-            <Button variant="danger" loading={reset.isPending} onClick={() => reset.mutate(undefined, { onSuccess: () => setConfirmReset(false) })}>
-              Restore
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-ink-2">Only this browser is affected. Nothing is sent anywhere.</p>
-      </Dialog>
     </div>
   );
 }

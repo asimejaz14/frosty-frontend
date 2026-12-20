@@ -24,6 +24,10 @@ import type {
 } from "../types";
 import { comboKeyOf, comboName, MAX_FLAVORS, recalc } from "./rules";
 
+/** Audit wording for a line, as the backend writes it: "Premium shisha: Mint + Paan". */
+const auditName = (line: Pick<OrderItem, "kind" | "shishaTier" | "name">) =>
+  line.kind === "shisha" ? `${line.shishaTier === "premium" ? "Premium" : "Normal"} shisha: ${line.name}` : line.name;
+
 export interface MockDb {
   version: number;
   settings: Settings;
@@ -41,7 +45,7 @@ export interface MockDb {
   failedLogins: Record<string, { count: number; lockedUntil?: string }>;
 }
 
-export const DB_VERSION = 5;
+export const DB_VERSION = 7;
 
 /** Shisha is priced by type. Flavors listed in PREMIUM are Premium; the rest Normal. */
 const TIER_PRICES: Record<ShishaTierId, number> = { normal: 2000, premium: 2400 };
@@ -69,27 +73,49 @@ export const STAFF: Staff[] = [
   { id: "stf_bilal", name: "Bilal Siddiqui", initials: "BS", username: "bilal", active: true, createdAt: STAFF_SINCE },
 ];
 
+/** Menu sections for food and drinks, so staff can find items quickly. */
+const SECTION: Record<string, string> = {
+  "Chicken Tikka Pizza": "Pizza", "Margherita Pizza": "Pizza", "Fajita Pizza": "Pizza",
+  "Smash Beef Burger": "Burgers and sandwiches", "Zinger Burger": "Burgers and sandwiches", "Club Sandwich": "Burgers and sandwiches",
+  "Loaded Fries": "Sides and snacks", "Pizza Fries": "Sides and snacks", "Nachos Grande": "Sides and snacks", "Buffalo Wings": "Sides and snacks",
+  "Chicken Karahi (Half)": "Desi", "Seekh Kabab Platter": "Desi",
+  "Alfredo Pasta": "Pasta", "Arrabbiata Pasta": "Pasta",
+  "Fudge Brownie": "Desserts", "Molten Lava Cake": "Desserts",
+  "Mint Margarita": "Mocktails", "Blue Lagoon": "Mocktails", "Fresh Lime": "Mocktails", "Peach Iced Tea": "Mocktails",
+  "Doodh Patti Chai": "Tea", "Kashmiri Chai": "Tea",
+  "Cold Coffee": "Coffee", "Espresso": "Coffee", "Cappuccino": "Coffee",
+  "Oreo Shake": "Shakes", "Mango Shake": "Shakes",
+  "Soft Drink": "Soft drinks and water", "Mineral Water": "Soft drinks and water",
+};
+
 const MENU: [CategoryId, string, number, string?][] = [
   ["food", "Chicken Tikka Pizza", 1850, "Hand-stretched, 10 inch, tikka chunks and jalapeño"],
+  ["food", "Margherita Pizza", 1450, "Tomato, mozzarella, basil, 10 inch"],
+  ["food", "Fajita Pizza", 1750, "Peppers, onion, fajita chicken, 10 inch"],
   ["food", "Smash Beef Burger", 1250, "Double patty, cheddar, house sauce"],
+  ["food", "Zinger Burger", 990, "Crispy chicken, lettuce, mayo"],
   ["food", "Club Sandwich", 950, "Grilled chicken, egg, served with fries"],
   ["food", "Loaded Fries", 750, "Cheese sauce, chicken pops, garlic mayo"],
+  ["food", "Pizza Fries", 820],
+  ["food", "Nachos Grande", 890],
+  ["food", "Buffalo Wings", 1100, "Eight pieces"],
   ["food", "Chicken Karahi (Half)", 1900, "Served with two naans"],
   ["food", "Seekh Kabab Platter", 1650, "Six seekh, raita, salad"],
   ["food", "Alfredo Pasta", 1450],
-  ["food", "Nachos Grande", 890],
-  ["food", "Buffalo Wings", 1100, "Eight pieces"],
+  ["food", "Arrabbiata Pasta", 1350],
   ["food", "Fudge Brownie", 650, "With vanilla ice cream"],
-  ["food", "Pizza Fries", 820],
+  ["food", "Molten Lava Cake", 750],
   ["beverage", "Mint Margarita", 450],
+  ["beverage", "Blue Lagoon", 480],
+  ["beverage", "Fresh Lime", 300],
   ["beverage", "Peach Iced Tea", 420],
-  ["beverage", "Cold Coffee", 550],
   ["beverage", "Doodh Patti Chai", 250],
   ["beverage", "Kashmiri Chai", 350],
-  ["beverage", "Fresh Lime", 300],
-  ["beverage", "Blue Lagoon", 480],
-  ["beverage", "Oreo Shake", 650],
+  ["beverage", "Cold Coffee", 550],
   ["beverage", "Espresso", 400],
+  ["beverage", "Cappuccino", 520],
+  ["beverage", "Oreo Shake", 650],
+  ["beverage", "Mango Shake", 550],
   ["beverage", "Soft Drink", 180],
   ["beverage", "Mineral Water", 120],
   ["shisha", "Paan", 2000],
@@ -169,6 +195,7 @@ export function createSeed(now = new Date()): MockDb {
       categoryId,
       name,
       description: description ?? null,
+      section: categoryId === "shisha" ? null : (SECTION[name] ?? null),
       basePrice: tier ? TIER_PRICES[tier] : basePrice,
       shishaTier: tier,
       available: !(name === "Pizza Fries" || name === "Kiwi"),
@@ -259,12 +286,12 @@ export function createSeed(now = new Date()): MockDb {
           order.items.push({ ...line, id: id("li"), orderId: order.id, lineTotal: 0, addedAt: at });
         log({
           type: "item.added", entity: "order", entityId: order.id, entityLabel: `#${order.number}`,
-          actorId: actor.id, at, next: `${line.quantity} × ${line.name}`,
+          actorId: actor.id, at, next: `${line.quantity} × ${auditName(line)}`,
         });
         if (line.unitPrice !== line.basePrice) {
           log({
             type: "item.price_changed", entity: "order", entityId: order.id, entityLabel: `#${order.number}`,
-            actorId: actor.id, at, prev: String(line.basePrice), next: String(line.unitPrice), details: line.name,
+            actorId: actor.id, at, prev: String(line.basePrice), next: String(line.unitPrice), details: auditName(line),
           });
         }
       };

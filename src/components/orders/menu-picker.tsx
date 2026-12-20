@@ -10,7 +10,9 @@ import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/format";
 import { HelpTip } from "@/components/ui/overlay";
 import { comboKeyOf, comboName, MAX_FLAVORS } from "@/lib/mock/rules";
-import { ease, spring } from "@/lib/motion";
+import { ease, rowIn, spring } from "@/lib/motion";
+import { groupBySection } from "@/lib/menu-sections";
+import { SectionChips } from "@/components/ui/section-chips";
 import { useMenu, useShishaTiers } from "@/lib/queries";
 import type { AddItemInput, CategoryId, MenuItem, OrderItem, ShishaTierId } from "@/lib/types";
 
@@ -66,7 +68,7 @@ export function MenuPicker({ items, onAdd, adding }: { items: OrderItem[]; onAdd
             ) : tab === "shisha" ? (
               <ShishaBuilder flavors={(menu.data ?? []).filter((m) => m.categoryId === "shisha")} items={items} onAdd={onAdd} adding={adding} />
             ) : (
-              <ItemGrid items={(menu.data ?? []).filter((m) => m.categoryId === tab)} onAdd={onAdd} inTicket={inTicket} />
+              <SectionedGrid key={tab} items={(menu.data ?? []).filter((m) => m.categoryId === tab)} onAdd={onAdd} inTicket={inTicket} />
             )}
           </motion.div>
         </AnimatePresence>
@@ -75,14 +77,48 @@ export function MenuPicker({ items, onAdd, adding }: { items: OrderItem[]; onAdd
   );
 }
 
-function ItemGrid({ items, onAdd, inTicket }: { items: MenuItem[]; onAdd: AddItem; inTicket: Map<string, number> }) {
+/** Food or drinks, under section headings, with chips to jump to one section. */
+function SectionedGrid({ items, onAdd, inTicket }: { items: MenuItem[]; onAdd: AddItem; inTicket: Map<string, number> }) {
+  const [section, setSection] = useState<string | null>(null);
+  const groups = groupBySection(items);
+  if (groups.length < 2) return <ItemGrid items={items} onAdd={onAdd} inTicket={inTicket} />;
+  const shown = section ? groups.filter((g) => g.name === section) : groups;
+  const offsets = shown.map((_, gi) => shown.slice(0, gi).reduce((n, g) => n + g.items.length, 0));
+  return (
+    <div className="flex flex-col gap-4">
+      <SectionChips sections={groups.map((g) => ({ name: g.name, count: g.items.length }))} total={items.length} value={section} onChange={setSection} />
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={section ?? "all"}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.12 }}
+          className="flex flex-col gap-5"
+        >
+          {shown.map((g, gi) => {
+            const offset = offsets[gi]!;
+            return (
+              <section key={g.name} aria-label={g.name} className="flex flex-col gap-2.5">
+                {!section && <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-3">{g.name}</h3>}
+                <ItemGrid items={g.items} onAdd={onAdd} inTicket={inTicket} offset={offset} />
+              </section>
+            );
+          })}
+        </motion.div>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function ItemGrid({ items, onAdd, inTicket, offset = 0 }: { items: MenuItem[]; onAdd: AddItem; inTicket: Map<string, number>; offset?: number }) {
   const [flash, setFlash] = useState<string | null>(null);
   return (
     <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-      {items.map((m) => {
+      {items.map((m, i) => {
         const count = inTicket.get(m.id) ?? 0;
         return (
-          <li key={m.id}>
+          <motion.li key={m.id} {...rowIn(offset + i)}>
             <button
               type="button"
               disabled={!m.available}
@@ -144,7 +180,7 @@ function ItemGrid({ items, onAdd, inTicket }: { items: MenuItem[]; onAdd: AddIte
                 )}
               </AnimatePresence>
             </button>
-          </li>
+          </motion.li>
         );
       })}
     </ul>
