@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI/UX audit - Frosty</title>
+<link rel="icon" href="../src/app/icon.svg" type="image/svg+xml">
+<style>
+  /* Colors copied from src/app/theme.css so the report matches the app. */
+  :root {
+    --bg: #eff1ee; --surface: #fbfcfa; --surface-2: #f4f5f3; --surface-3: #e9ebe7;
+    --ink: #141716; --ink-2: #555b58; --ink-3: #6f7572;
+    --line: #e1e4df; --line-strong: #cfd3cd;
+    --accent: #e2552a; --accent-ink: #fffaf7; --accent-soft: #fbe8e0; --accent-text: #b03c15;
+    --success: #18805a; --success-soft: #e0f2e9;
+    --danger: #c83737; --danger-soft: #fae5e4;
+    --warning: #a86a12; --warning-soft: #f8eed8;
+    --inverse: #161a19; --inverse-ink: #eef0ec; --inverse-ink-2: #9da49f;
+    --radius-card: 20px;
+    --shadow: 0 1px 2px rgb(20 23 22 / 0.06), 0 8px 20px -6px rgb(20 23 22 / 0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0c0e0d; --surface: #141716; --surface-2: #191c1b; --surface-3: #212523;
+      --ink: #eceee9; --ink-2: #a5aba7; --ink-3: #868c88;
+      --line: #242826; --line-strong: #323734;
+      --accent: #ee6638; --accent-ink: #1a0b05; --accent-soft: rgb(238 102 56 / 0.14); --accent-text: #ff9a73;
+      --success: #46c08c; --success-soft: rgb(70 192 140 / 0.13);
+      --danger: #f06a64; --danger-soft: rgb(240 106 100 / 0.13);
+      --warning: #e6ac4c; --warning-soft: rgb(230 172 76 / 0.13);
+      --inverse: #e9ece7; --inverse-ink: #121514; --inverse-ink-2: #555c58;
+      --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 20px -6px rgb(0 0 0 / 0.6);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--ink); }
+  body {
+    margin: 0; font: 15px/1.55 "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11";
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 20px 80px; }
+  header.top { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; }
+  .logo { width: 36px; height: 36px; border-radius: 11px; background: var(--ink); color: var(--bg); display: grid; place-items: center; }
+  .brand b { display: block; font-size: 15px; letter-spacing: -0.02em; }
+  .brand span { font-size: 11px; color: var(--ink-3); font-weight: 500; }
+  h1 { font-size: clamp(30px, 4vw, 40px); line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 10px; font-weight: 600; }
+  h2 { font-size: 20px; letter-spacing: -0.02em; margin: 0 0 4px; font-weight: 600; }
+  h3 { font-size: 15px; margin: 0; font-weight: 600; }
+  p.lead { color: var(--ink-2); max-width: 720px; margin: 0; }
+  .muted { color: var(--ink-3); }
+  section { margin-top: 40px; }
+  .sub { color: var(--ink-2); font-size: 14px; margin: 0 0 16px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow); overflow: hidden; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius-card); overflow: hidden; margin-top: 28px; }
+  .stat { background: var(--surface); padding: 20px 22px; }
+  .stat:first-child { background: var(--inverse); color: var(--inverse-ink); }
+  .stat:first-child .k { color: var(--inverse-ink-2); }
+  .stat .k { font-size: 13px; color: var(--ink-2); }
+  .stat .v { font-size: 34px; font-weight: 300; letter-spacing: -0.03em; line-height: 1.1; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+  .chip { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; color: var(--ink-2); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 12px; font-weight: 500; color: var(--ink-3); padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; }
+  td { padding: 13px 14px; border-bottom: 1px solid color-mix(in oklab, var(--line) 70%, transparent); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: var(--surface-2); }
+  td.id { font-variant-numeric: tabular-nums; color: var(--ink-3); white-space: nowrap; width: 44px; }
+  td.where { white-space: nowrap; color: var(--ink-2); }
+  .badge { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .high { background: var(--danger-soft); color: var(--danger); }
+  .med { background: var(--warning-soft); color: var(--warning); }
+  .low { background: var(--surface-3); color: var(--ink-2); }
+  .done { background: var(--success-soft); color: var(--success); }
+  .open { background: var(--accent-soft); color: var(--accent-text); }
+  .be { background: var(--surface-3); color: var(--ink-2); }
+  .h { font-size: 12px; color: var(--ink-3); display: block; margin-top: 2px; }
+  .fix { color: var(--ink-2); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { padding: 20px 22px; }
+  .card ul { margin: 10px 0 0; padding-left: 18px; color: var(--ink-2); }
+  .card li { margin: 4px 0; }
+  .heur { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: var(--line); }
+  .heur div { background: var(--surface); padding: 14px 16px; }
+  .heur b { display: block; font-size: 13px; }
+  .heur span { font-size: 12px; color: var(--ink-3); }
+  .bar { height: 6px; border-radius: 99px; background: var(--surface-3); margin-top: 10px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+  code { font-family: "Geist Mono", ui-monospace, monospace; font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; }
+  footer { margin-top: 48px; font-size: 13px; color: var(--ink-3); }
+  @media (max-width: 860px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+    .grid2 { grid-template-columns: 1fr; }
+    .heur { grid-template-columns: 1fr 1fr; }
+    table, thead, tbody, tr, td { display: block; }
+    thead { display: none; }
+    tr { border-bottom: 1px solid var(--line); padding: 10px 4px; }
+    td { border: 0; padding: 4px 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <span class="logo" aria-hidden="true">
+      <svg width="18" height="18" viewBox="-20 -20 40 40" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"><g id="a"><line x1="0" y1="0" x2="0" y2="-17"/><polyline points="-5,-13 0,-9 5,-13"/></g><use href="#a" transform="rotate(60)"/><use href="#a" transform="rotate(120)"/><use href="#a" transform="rotate(180)"/><use href="#a" transform="rotate(240)"/><use href="#a" transform="rotate(300)"/></svg>
+    </span>
+    <span class="brand"><b>Frosty Terrace</b><span>Point of sale</span></span>
+  </header>
+
+  <h1>UI/UX heuristic audit</h1>
+  <p class="lead">A full pass over the staff portal against Nielsen's 10 usability heuristics and WCAG 2.2 AA basics, plus the changes requested on 20 December 2026. Every finding is fixed in the frontend and was checked in the browser.</p>
+
+  <div class="stats">
+    <div class="stat"><div class="k">Requested changes</div><div class="v">10</div></div>
+    <div class="stat"><div class="k">Audit findings</div><div class="v">17</div></div>
+    <div class="stat"><div class="k">Fixed</div><div class="v">17</div></div>
+    <div class="stat"><div class="k">Waiting on backend</div><div class="v">0</div></div>
+  </div>
+
+  <div class="chips" aria-label="Scope">
+    <span class="chip">Sign in</span><span class="chip">Dashboard</span><span class="chip">Orders</span><span class="chip">New order</span><span class="chip">Order and checkout</span><span class="chip">Menu</span><span class="chip">Customers</span><span class="chip">Reports and closing</span><span class="chip">Audit log</span><span class="chip">Settings</span><span class="chip">404</span>
+    <span class="chip">Desktop 1024 to 1440 px</span><span class="chip">Phone 375 px</span><span class="chip">Light and dark</span>
+  </div>
+
+  <section>
+    <h2>How it was tested</h2>
+    <p class="sub">On the dummy-data build (<code>NEXT_PUBLIC_API_MODE</code> unset), signed in as a demo staff account.</p>
+    <div class="grid2">
+      <div class="panel card">
+        <h3>Walkthroughs</h3>
+        <ul>
+          <li>Each page opened and used as a till user would: start an order, add items, set customer and table, take payment, cancel or discard, filter reports, edit the menu.</li>
+          <li>Phone width (375 px) on every main page, checking for sideways scrolling and hidden actions.</li>
+          <li>Theme switched from the header and from Settings, in both directions.</li>
+        </ul>
+      </div>
+      <div class="panel card">
+        <h3>Automated checks in the page</h3>
+        <ul>
+          <li>Buttons and links without an accessible name, inputs without a label, duplicate ids, heading order.</li>
+          <li>Tap targets under 24 × 24 px (WCAG 2.2, 2.5.8).</li>
+          <li>Console errors, tab titles, horizontal overflow.</li>
+          <li>Typecheck and lint after every change.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Requested changes</h2>
+    <p class="sub">The list you sent, and what was done for each.</p>
+    <div class="panel">
+      <table>
+        <thead><tr><th>#</th><th>Request</th><th>What changed</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">R1</td><td>Add a favicon</td><td class="fix">Ember tile with the snowflake from the app logo, as <code>src/app/icon.svg</code>. The default Next.js icon is removed.</td><td><span class="badge done">Done</span></td></tr>
+          <tr><td class="id">R2</td><td>Tab name "&lt;page&gt; - Frosty"</td><td class="fix">Title template is <code>%s - Frosty</code>. The dashboard sets its title in full because the template doesn't apply to the root page. Order pages show the order number ("Order #2196 - Frosty"), and the 404 page has a title.</td><td><span class="badge done">Done</span></td></tr>
+          <tr><td class="id">R3</td><td>Dashboard shisha: one Flavors list, no Flavors / Combinations switch</td><td class="fix">One list of shishas by the flavors they were ordered with, so "Mint" and "Mint + Paan" both appear. The daily closing report got the same treatment.</td><td><span class="badge done">Done</span> <span class="badge be">Backend: done</span></td></tr>
+          <tr><td class="id">R4</td><td>Sections for food and drinks (Pizza, Shakes...)</td><td class="fix">Menu page: section chips and headings, and a Section field with one-tap suggestions in the item form. Order screen: the same chips and headings in Food and Drinks. Sections ignore case.</td><td><span class="badge done">Done</span> <span class="badge be">Backend: done</span></td></tr>
+          <tr><td class="id">R5</td><td>Lists should come in one by one, fast</td><td class="fix">Rows rise in one after another, 30 ms apart, each in 260 ms, capped so a long list is fully in within about half a second. Used on orders, customers, audit log, menu, order screen items, dashboard and reports.</td><td><span class="badge done">Done</span></td></tr>
+          <tr><td class="id">R6</td><td>Settings: business name always empty, "Name is required"</td><td class="fix">The form only filled itself when settings loaded <em>after</em> the page opened; with cached settings it stayed empty. It now reads the saved value directly and only keeps your edits.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">R7</td><td>Smooth light/dark switch, also from Settings</td><td class="fix">One shared switch for the header and Settings: the new theme grows as a circle from where you tapped, or crossfades when the device asks for reduced motion. Browsers without view transitions get a 300 ms color fade.</td><td><span class="badge done">Done</span></td></tr>
+          <tr><td class="id">R8</td><td>Remove Data source from Settings</td><td class="fix">Section and the "Restore demo data" dialog removed.</td><td><span class="badge done">Done</span></td></tr>
+          <tr><td class="id">R9</td><td>Top menu shifts when opening Dashboard</td><td class="fix">The page width changed when the scrollbar appeared or disappeared, which moved the centered nav. The scrollbar's space is now always reserved (<code>scrollbar-gutter: stable</code>); the nav stays at the same position on every page.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">R10</td><td>Themed, animated date pickers</td><td class="fix">New calendar in the app's style: month slides left/right, range band in the accent color with a live preview while picking the end, today marked, future days disabled, fixed six-week height, arrow-key and Page Up/Down navigation. Used by the dashboard day picker and every range picker.</td><td><span class="badge done">Done</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Heuristics coverage</h2>
+    <p class="sub">Findings per heuristic; a finding can touch more than one. Requested changes are not counted.</p>
+    <div class="panel heur">
+      <div><b>1 · Visibility of status</b><span>5 findings</span><div class="bar"><i style="width:100%"></i></div></div>
+      <div><b>2 · Real-world match</b><span>4 findings</span><div class="bar"><i style="width:80%"></i></div></div>
+      <div><b>3 · Control and freedom</b><span>0 findings</span><div class="bar"><i style="width:0%"></i></div></div>
+      <div><b>4 · Consistency</b><span>4 findings</span><div class="bar"><i style="width:80%"></i></div></div>
+      <div><b>5 · Error prevention</b><span>1 finding</span><div class="bar"><i style="width:20%"></i></div></div>
+      <div><b>6 · Recognition over recall</b><span>2 findings</span><div class="bar"><i style="width:40%"></i></div></div>
+      <div><b>7 · Flexibility</b><span>1 finding</span><div class="bar"><i style="width:20%"></i></div></div>
+      <div><b>8 · Minimalist design</b><span>2 findings</span><div class="bar"><i style="width:40%"></i></div></div>
+      <div><b>9 · Error recovery</b><span>1 finding</span><div class="bar"><i style="width:20%"></i></div></div>
+      <div><b>Accessibility (WCAG)</b><span>2 findings</span><div class="bar"><i style="width:40%"></i></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Audit findings</h2>
+    <p class="sub">Severity: <span class="badge high">High</span> blocks or misleads staff, <span class="badge med">Medium</span> slows them down, <span class="badge low">Low</span> polish.</p>
+    <div class="panel">
+      <table>
+        <thead><tr><th>#</th><th>Finding</th><th>Where</th><th>Severity</th><th>Fix</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F1</td><td>Checkout's <b>Complete order</b> stays disabled until "money received" is ticked, but the tick box is below the fold on laptop screens and nothing says why.<span class="h">H1 Visibility · H9 Error recovery</span></td><td class="where">Order → Take payment</td><td><span class="badge high">High</span></td><td class="fix">A hint next to the buttons, "Tick “money received” to complete", scrolls to the box and focuses it.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F2</td><td>The Cancelled card says "First sales since this time yesterday" when there were no cancellations yesterday.<span class="h">H2 Real-world match</span></td><td class="where">Dashboard</td><td><span class="badge med">Medium</span></td><td class="fix">Neutral wording for every card: "None by this time yesterday".</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F3</td><td>Order links in the orders table had their focus ring removed, so keyboard users couldn't see which row they were on.<span class="h">Accessibility · WCAG 2.4.7</span></td><td class="where">Orders</td><td><span class="badge med">Medium</span></td><td class="fix">Focus ring restored, and the whole row highlights when its link has focus.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F4</td><td>Internal record ids (<code>cus_t0</code>) shown under every customer name and in the customer panel.<span class="h">H2 Real-world match · H8 Minimalist</span></td><td class="where">Customers</td><td><span class="badge med">Medium</span></td><td class="fix">Removed; the panel shows visits, last visit and customer since.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F5</td><td>Times written two ways: "5:44 pm" in lists and panels, "5:44 PM" elsewhere.<span class="h">H4 Consistency</span></td><td class="where">Customers, menu, order, closing</td><td><span class="badge low">Low</span></td><td class="fix">One format everywhere: "20 Dec, 6:23 PM".</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F6</td><td>Audit log filter tabs were cut off at laptop width ("Menu and setti…") with no sign there was more.<span class="h">H8 Minimalist · H1 Visibility</span></td><td class="where">Audit log</td><td><span class="badge med">Medium</span></td><td class="fix">The search box moves under the tabs until the screen is wide enough for both.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F7</td><td>Every open order's tab was titled "Order", so several open tickets couldn't be told apart.<span class="h">H6 Recognition</span></td><td class="where">Order page</td><td><span class="badge med">Medium</span></td><td class="fix">"Order #2196 - Frosty".</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F8</td><td>The <kbd>N</kbd> shortcut for a new order was only mentioned in the old new-order dialog, which no longer exists.<span class="h">H7 Flexibility</span></td><td class="where">Header</td><td><span class="badge low">Low</span></td><td class="fix">Shown in the New order button's tooltip and announced to screen readers (<code>aria-keyshortcuts</code>).</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F9</td><td>Popovers taller than the screen (the range picker on a laptop) ran off the bottom with no way to reach the end.<span class="h">H1 Visibility</span></td><td class="where">Reports, audit, orders</td><td><span class="badge med">Medium</span></td><td class="fix">Popovers are never taller than the space available and scroll inside.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F10</td><td>Calendar height jumped between 5- and 6-week months, so the Apply button moved under the pointer.<span class="h">H4 Consistency · H5 Error prevention</span></td><td class="where">Date pickers</td><td><span class="badge low">Low</span></td><td class="fix">Always six weeks tall.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F11</td><td>Help "?" buttons (22 px) and the dashboard's "All orders" link (20 px tall) were under the 24 px minimum tap size.<span class="h">Accessibility · WCAG 2.5.8</span></td><td class="where">All pages</td><td><span class="badge low">Low</span></td><td class="fix">Both enlarged to at least 24 × 24 px.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F12</td><td>Hourly chart labels read "1 orders".<span class="h">H2 Real-world match</span></td><td class="where">Dashboard</td><td><span class="badge low">Low</span></td><td class="fix">Singular and plural handled.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F13</td><td>The 404 page's tab had no page name.<span class="h">H1 Visibility</span></td><td class="where">404</td><td><span class="badge low">Low</span></td><td class="fix">"Page not found - Frosty".</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F14</td><td>The hourly chart's bars show revenue from completed orders, but each hour's order count includes running orders, so an hour can read "Rs 0, 1 order".<span class="h">H2 Real-world match · H4 Consistency</span></td><td class="where">Dashboard</td><td><span class="badge med">Medium</span></td><td class="fix">Revenue now lands in the hour it was paid, and the tooltip separates the two numbers: "Rs 5,690 collected / from 2 paid orders / 3 orders started". The backend now buckets revenue by payment time.</td><td><span class="badge done">Fixed</span> <span class="badge be">Backend: done</span></td></tr>
+          <tr><td class="id">F15</td><td>An order with a table but no name is listed as "Walk-in", which hides the table, the thing staff actually look for.<span class="h">H6 Recognition</span></td><td class="where">Dashboard, orders</td><td><span class="badge low">Low</span></td><td class="fix">Orders without a name are called by their table everywhere: "Table 14". "Walk-in" is left only for orders with neither.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F16</td><td>On phones the ticket is in a bottom sheet; on a new, unsaved order an item tapped before a name or table is only described in a line of text, with no ticket preview.<span class="h">H1 Visibility</span></td><td class="where">New order (phone)</td><td><span class="badge low">Low</span></td><td class="fix">A bar above the tab bar shows the waiting item; tap it to jump to the name and table fields, or remove it.</td><td><span class="badge done">Fixed</span></td></tr>
+          <tr><td class="id">F17</td><td>Demo data only: shisha events in the audit log don't name the type ("1 × Mint + Paan"), unlike the live backend ("1 × Premium shisha: Mint + Paan").<span class="h">H4 Consistency</span></td><td class="where">Audit log (dummy data)</td><td><span class="badge low">Low</span></td><td class="fix">Dummy data now writes "1 × Premium shisha: Mint + Paan", like the backend, for added, changed, repriced and removed lines.</td><td><span class="badge done">Fixed</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>What's working well</h2>
+    <div class="grid2">
+      <div class="panel card">
+        <h3>Strengths</h3>
+        <ul>
+          <li>Every page has one clear heading and every control has an accessible name; no unlabeled inputs or duplicate ids were found.</li>
+          <li>No horizontal scrolling at phone width on any page.</li>
+          <li>No console errors during the whole run.</li>
+          <li>Destructive actions (cancel, discard, deactivate) ask first and explain the consequence in plain words.</li>
+          <li>Undo on removed ticket lines, and price changes are explained inline.</li>
+        </ul>
+      </div>
+      <div class="panel card">
+        <h3>Backend changes</h3>
+        <ul>
+          <li><b>Menu sections:</b> <code>MenuItem.section</code>, now returned and accepted by the backend. The Section field shows in the item form.</li>
+          <li><b>Dashboard shisha list:</b> <code>popular.shisha</code>, now returned by the backend.</li>
+          <li><b>Hourly chart (F14):</b> revenue by payment time and <code>paidOrders</code> per hour, now implemented.</li>
+          <li>All requested in <code>docs/backend-request.md</code>; all three are implemented.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>Frosty Terrace POS · frontend audit · 20 December 2026. Checked on the dummy-data build; not yet run against the live backend.</footer>
+</div>
+</body>
+</html>
