@@ -19,6 +19,10 @@ import type {
   CustomerWithStats,
   DashboardData,
   DateRange,
+  ExportFile,
+  ExportFormat,
+  ExportParams,
+  ExportReportId,
   MenuCategory,
   MenuItem,
   MenuItemInput,
@@ -94,6 +98,10 @@ export interface PosApi {
     dashboard(businessDate: string): Promise<DashboardData>;
     range(range: DateRange): Promise<RangeReport>;
     closing(businessDate: string): Promise<ClosingReport>;
+  };
+  exports: {
+    /** A designed PDF or Excel file built by the server (`GET /exports/:report`). */
+    file(report: ExportReportId, format: ExportFormat, params: ExportParams): Promise<ExportFile>;
   };
 }
 

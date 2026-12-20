@@ -4,11 +4,261 @@
 
 | # | Change | Status |
 | --- | --- | --- |
+| 4 | Fix the seeded menu sections: most are a dish description, not a section | **Open**, below |
 | 3 | Dashboard hourly chart: revenue by the hour it was **paid**, plus `paidOrders` per hour | Implemented (`API_DOCS.md` §12) |
 | 1 | `MenuItem.section`: menu sections for food and drinks | Implemented (`API_DOCS.md` §8) |
 | 2 | `DashboardData.popular.shisha`: every shisha by its flavors | Implemented (`API_DOCS.md` §12) |
 
 The earlier requests (`backend-change-request.md`, shisha priced by type, and `backend-change-request-order-details.md`, order customer/table and discard) are implemented too. Thank you.
+
+---
+
+## 4. Fix the seeded menu sections (open)
+
+**What's wrong.** Migration `0006_menu_sections.sql` set each item's `section` to the text before the first comma of its `description`. That is a section only for the Breakfast items. For almost everything else the description is about the dish, so the Menu page and the order screen show dozens of one-item "sections" such as `3 pieces fried fish with cocktail and ta` (cut at 40 characters), `4 each: chicken boti` and `Boneless beef with fresh green chilli`, and the real sections (Pizza, Steaks, Burgers…) are missing. My earlier request suggested this rule; that was wrong, sorry.
+
+**Fix.** The printed sections are the `# ---- Pizza`-style headings in `scripts/gen_menu_migration.py`. Every one of the 189 seeded items maps to one of 18 sections:
+
+| Section | Items |
+| --- | --- |
+| Breakfast | 6 |
+| Soups | 3 |
+| Starters | 15 |
+| Fish | 2 |
+| Burgers | 11 |
+| Sandwiches | 6 |
+| Chinese | 7 |
+| Pasta | 5 |
+| Desi | 10 |
+| Desi BBQ | 12 |
+| Rice | 3 |
+| Sides | 8 |
+| Steaks | 22 |
+| Pizza | 57 |
+| Drinks | 7 |
+| Mocktails | 5 |
+| Shakes | 6 |
+| Hot drinks | 4 |
+
+Three headings are tidied to read as menu sections: "Soup" → **Soups**, "Sandwich" → **Sandwiches**, "Side order" → **Sides**. Change them back if the printed wording is preferred.
+
+A new migration, ready to use (item ids generated with the script's own `slug()`):
+
+```sql
+-- 0007_fix_menu_sections.sql
+-- 0006 copied the text before the first comma of each description, which is
+-- only a section for Breakfast items; for the rest it is the dish description
+-- ("3 pieces fried fish with cocktail and ta..."). Set the printed menu's
+-- sections by item id instead (the "# ---- Section" headings in
+-- scripts/gen_menu_migration.py).
+--
+-- Only touches seeded items whose section is still what 0006 wrote, so a
+-- section staff have since changed in the app is kept.
+UPDATE menu_items AS m
+SET section = v.section, updated_at = now()
+FROM (VALUES
+    ('itm_cheese_omelette', 'Breakfast'),
+    ('itm_mushroom_omelette', 'Breakfast'),
+    ('itm_pakistani_omelette', 'Breakfast'),
+    ('itm_mushroom_toast', 'Breakfast'),
+    ('itm_french_toast', 'Breakfast'),
+    ('itm_egg_sandwich', 'Breakfast'),
+    ('itm_chicken_corn_soup', 'Soups'),
+    ('itm_hot_and_sour_soup', 'Soups'),
+    ('itm_cream_of_mushroom_soup', 'Soups'),
+    ('itm_chicken_nachos', 'Starters'),
+    ('itm_stuffed_chicken_strips', 'Starters'),
+    ('itm_chicken_quesadillas', 'Starters'),
+    ('itm_buffalo_wings', 'Starters'),
+    ('itm_sriracha_honey_wings', 'Starters'),
+    ('itm_fries', 'Starters'),
+    ('itm_large_fries', 'Starters'),
+    ('itm_loaded_fries_regular', 'Starters'),
+    ('itm_loaded_fries_large', 'Starters'),
+    ('itm_cheese_fries_regular', 'Starters'),
+    ('itm_cheese_fries_large', 'Starters'),
+    ('itm_baked_cheesy_fries', 'Starters'),
+    ('itm_garlic_bread', 'Starters'),
+    ('itm_cheesy_garlic_bread', 'Starters'),
+    ('itm_calzone', 'Starters'),
+    ('itm_fish_and_chips', 'Fish'),
+    ('itm_grilled_fish_steak', 'Fish'),
+    ('itm_charcoal_burger', 'Burgers'),
+    ('itm_stuffed_burger', 'Burgers'),
+    ('itm_ranch_burger', 'Burgers'),
+    ('itm_frosty_special_burger', 'Burgers'),
+    ('itm_double_decker_burger_chicken', 'Burgers'),
+    ('itm_double_decker_burger_beef', 'Burgers'),
+    ('itm_crispo_burger', 'Burgers'),
+    ('itm_mushroom_burger', 'Burgers'),
+    ('itm_crispy_fish_burger', 'Burgers'),
+    ('itm_grilled_fish_burger', 'Burgers'),
+    ('itm_beef_burger', 'Burgers'),
+    ('itm_club_sandwich', 'Sandwiches'),
+    ('itm_mushroom_sandwich', 'Sandwiches'),
+    ('itm_grilled_chicken_cheese_sandwich', 'Sandwiches'),
+    ('itm_salsa_cheese_sandwich', 'Sandwiches'),
+    ('itm_bbq_sandwich', 'Sandwiches'),
+    ('itm_crispo_sandwich', 'Sandwiches'),
+    ('itm_chicken_chilli_dry', 'Chinese'),
+    ('itm_chicken_shashlik', 'Chinese'),
+    ('itm_chicken_szechuan', 'Chinese'),
+    ('itm_chicken_stir_fry', 'Chinese'),
+    ('itm_chicken_chowmein', 'Chinese'),
+    ('itm_beef_chilli_dry', 'Chinese'),
+    ('itm_kung_pao_chicken', 'Chinese'),
+    ('itm_fettuccine_alfredo', 'Pasta'),
+    ('itm_spicy_fettuccine', 'Pasta'),
+    ('itm_penne_arrabbiata', 'Pasta'),
+    ('itm_macaroni_chicken_and_cheese', 'Pasta'),
+    ('itm_chicken_supreme_pasta', 'Pasta'),
+    ('itm_chicken_karahi_half', 'Desi'),
+    ('itm_chicken_karahi_full', 'Desi'),
+    ('itm_chicken_boneless_half', 'Desi'),
+    ('itm_chicken_boneless_full', 'Desi'),
+    ('itm_white_handi_half', 'Desi'),
+    ('itm_white_handi_full', 'Desi'),
+    ('itm_chicken_hara_masala_half', 'Desi'),
+    ('itm_chicken_hara_masala_full', 'Desi'),
+    ('itm_achari_handi_half', 'Desi'),
+    ('itm_achari_handi_full', 'Desi'),
+    ('itm_fish_haryali_tikka', 'Desi BBQ'),
+    ('itm_fish_tikka', 'Desi BBQ'),
+    ('itm_chicken_malai_boti', 'Desi BBQ'),
+    ('itm_green_boti', 'Desi BBQ'),
+    ('itm_chicken_tikka_boti', 'Desi BBQ'),
+    ('itm_chicken_kastoori_boti', 'Desi BBQ'),
+    ('itm_chicken_gola_kabab', 'Desi BBQ'),
+    ('itm_chicken_seekh_kabab', 'Desi BBQ'),
+    ('itm_chicken_reshmi_kabab', 'Desi BBQ'),
+    ('itm_chicken_cheese_kabab', 'Desi BBQ'),
+    ('itm_chicken_kastoori_kabab', 'Desi BBQ'),
+    ('itm_bbq_platter', 'Desi BBQ'),
+    ('itm_chicken_fried_rice', 'Rice'),
+    ('itm_egg_fried_rice', 'Rice'),
+    ('itm_vegetable_fried_rice', 'Rice'),
+    ('itm_naan', 'Sides'),
+    ('itm_roti', 'Sides'),
+    ('itm_salad', 'Sides'),
+    ('itm_buffalo_sauce', 'Sides'),
+    ('itm_honey_mustard_sauce', 'Sides'),
+    ('itm_garlic_sauce', 'Sides'),
+    ('itm_raita', 'Sides'),
+    ('itm_coleslaw', 'Sides'),
+    ('itm_tarragon_steak_chicken', 'Steaks'),
+    ('itm_tarragon_steak_beef', 'Steaks'),
+    ('itm_moroccan_steak_chicken', 'Steaks'),
+    ('itm_moroccan_steak_beef', 'Steaks'),
+    ('itm_mexican_steak_chicken', 'Steaks'),
+    ('itm_mexican_steak_beef', 'Steaks'),
+    ('itm_pepper_steak_chicken', 'Steaks'),
+    ('itm_pepper_steak_beef', 'Steaks'),
+    ('itm_mushroom_steak_chicken', 'Steaks'),
+    ('itm_mushroom_steak_beef', 'Steaks'),
+    ('itm_bbq_steak_chicken', 'Steaks'),
+    ('itm_bbq_steak_beef', 'Steaks'),
+    ('itm_jalapeno_steak_chicken', 'Steaks'),
+    ('itm_jalapeno_steak_beef', 'Steaks'),
+    ('itm_american_steak_chicken', 'Steaks'),
+    ('itm_american_steak_beef', 'Steaks'),
+    ('itm_frosty_special_steak_chicken', 'Steaks'),
+    ('itm_frosty_special_steak_beef', 'Steaks'),
+    ('itm_twin_steak_chicken', 'Steaks'),
+    ('itm_twin_steak_beef', 'Steaks'),
+    ('itm_chicken_supreme_steak', 'Steaks'),
+    ('itm_stuffed_chicken_steak', 'Steaks'),
+    ('itm_crown_crust_pizza_10in', 'Pizza'),
+    ('itm_crown_crust_pizza_12in', 'Pizza'),
+    ('itm_stuffed_crust_pizza_10in', 'Pizza'),
+    ('itm_stuffed_crust_pizza_12in', 'Pizza'),
+    ('itm_margherita_pizza_7in', 'Pizza'),
+    ('itm_margherita_pizza_10in', 'Pizza'),
+    ('itm_margherita_pizza_12in', 'Pizza'),
+    ('itm_vegetarian_pizza_7in', 'Pizza'),
+    ('itm_vegetarian_pizza_10in', 'Pizza'),
+    ('itm_vegetarian_pizza_12in', 'Pizza'),
+    ('itm_frosty_special_pizza_7in', 'Pizza'),
+    ('itm_frosty_special_pizza_10in', 'Pizza'),
+    ('itm_frosty_special_pizza_12in', 'Pizza'),
+    ('itm_pepperoni_pizza_7in', 'Pizza'),
+    ('itm_pepperoni_pizza_10in', 'Pizza'),
+    ('itm_pepperoni_pizza_12in', 'Pizza'),
+    ('itm_sausage_pizza_7in', 'Pizza'),
+    ('itm_sausage_pizza_10in', 'Pizza'),
+    ('itm_sausage_pizza_12in', 'Pizza'),
+    ('itm_chicken_tikka_pizza_7in', 'Pizza'),
+    ('itm_chicken_tikka_pizza_10in', 'Pizza'),
+    ('itm_chicken_tikka_pizza_12in', 'Pizza'),
+    ('itm_bbq_pizza_7in', 'Pizza'),
+    ('itm_bbq_pizza_10in', 'Pizza'),
+    ('itm_bbq_pizza_12in', 'Pizza'),
+    ('itm_fajita_pizza_7in', 'Pizza'),
+    ('itm_fajita_pizza_10in', 'Pizza'),
+    ('itm_fajita_pizza_12in', 'Pizza'),
+    ('itm_chicken_supreme_pizza_7in', 'Pizza'),
+    ('itm_chicken_supreme_pizza_10in', 'Pizza'),
+    ('itm_chicken_supreme_pizza_12in', 'Pizza'),
+    ('itm_super_supreme_pizza_7in', 'Pizza'),
+    ('itm_super_supreme_pizza_10in', 'Pizza'),
+    ('itm_super_supreme_pizza_12in', 'Pizza'),
+    ('itm_ranch_pizza_7in', 'Pizza'),
+    ('itm_ranch_pizza_10in', 'Pizza'),
+    ('itm_ranch_pizza_12in', 'Pizza'),
+    ('itm_malai_boti_pizza_7in', 'Pizza'),
+    ('itm_malai_boti_pizza_10in', 'Pizza'),
+    ('itm_malai_boti_pizza_12in', 'Pizza'),
+    ('itm_chef_special_pizza_10in', 'Pizza'),
+    ('itm_chef_special_pizza_12in', 'Pizza'),
+    ('itm_own_choice_pizza_7in', 'Pizza'),
+    ('itm_own_choice_pizza_10in', 'Pizza'),
+    ('itm_own_choice_pizza_12in', 'Pizza'),
+    ('itm_sweet_pizza_7in', 'Pizza'),
+    ('itm_sweet_pizza_10in', 'Pizza'),
+    ('itm_sweet_pizza_12in', 'Pizza'),
+    ('itm_extra_cheese_7in', 'Pizza'),
+    ('itm_extra_cheese_10in', 'Pizza'),
+    ('itm_extra_cheese_12in', 'Pizza'),
+    ('itm_extra_meat_7in', 'Pizza'),
+    ('itm_extra_meat_10in', 'Pizza'),
+    ('itm_extra_meat_12in', 'Pizza'),
+    ('itm_extra_veggies_7in', 'Pizza'),
+    ('itm_extra_veggies_10in', 'Pizza'),
+    ('itm_extra_veggies_12in', 'Pizza'),
+    ('itm_coke', 'Drinks'),
+    ('itm_sprite', 'Drinks'),
+    ('itm_fanta', 'Drinks'),
+    ('itm_mountain_dew', 'Drinks'),
+    ('itm_sting', 'Drinks'),
+    ('itm_red_bull', 'Drinks'),
+    ('itm_water', 'Drinks'),
+    ('itm_margarita_mocktail', 'Mocktails'),
+    ('itm_lemonade', 'Mocktails'),
+    ('itm_fuzzy_lemonade', 'Mocktails'),
+    ('itm_pink_lady', 'Mocktails'),
+    ('itm_wake_up_call', 'Mocktails'),
+    ('itm_strawberry_shake', 'Shakes'),
+    ('itm_snickers_shake', 'Shakes'),
+    ('itm_bounty_shake', 'Shakes'),
+    ('itm_mars_shake', 'Shakes'),
+    ('itm_oreo_shake', 'Shakes'),
+    ('itm_kitkat_shake', 'Shakes'),
+    ('itm_desi_tea', 'Hot drinks'),
+    ('itm_cardamom_tea', 'Hot drinks'),
+    ('itm_karak_tea', 'Hot drinks'),
+    ('itm_green_tea', 'Hot drinks')
+) AS v(id, section)
+WHERE m.id = v.id
+  AND m.category_id <> 'shisha'
+  AND m.section IS NOT DISTINCT FROM nullif(left(btrim(regexp_replace(split_part(m.description, ',', 1), '\s+', ' ', 'g')), 40), '');
+```
+
+- It only rewrites a section that still equals what 0006 derived, so any section staff edited in the app since is kept.
+- Items added in the app after seeding are not touched.
+- Please also make the generator emit `section` for new databases (for example pass the heading into `add()`), so 0002 + 0006 + 0007 and a fresh seed agree.
+
+**Frontend:** nothing to change; sections come from `GET /menu/items`. Long section names are cut off in the chips with the full name on hover, and the chip row now shows arrows and faded edges when it scrolls.
+
+**Test:** after migrating, `GET /menu/items` has exactly 18 distinct sections across food and drinks; `itm_fish_and_chips` → `Fish`, `itm_bbq_platter` → `Desi BBQ`; a seeded item whose section was edited before the migration keeps the edited value.
 
 ---
 

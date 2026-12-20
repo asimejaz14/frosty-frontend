@@ -93,6 +93,17 @@ interface RequestOptions {
   query?: Record<string, unknown>;
   /** Send an Idempotency-Key and retry safely on network or gateway failures. */
   idempotent?: boolean;
+  /** Return the body as a file (`{ blob, fileName }`) instead of JSON. */
+  file?: boolean;
+}
+
+/** File name from `Content-Disposition` (RFC 5987 `filename*` first). */
+function fileNameOf(res: Response, fallback: string) {
+  const cd = res.headers.get("Content-Disposition") ?? "";
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+  if (star) return decodeURIComponent(star[1]);
+  const plain = /filename="?([^";]+)"?/i.exec(cd);
+  return plain?.[1] ?? fallback;
 }
 
 async function request<T>(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
@@ -111,7 +122,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts: Re
   let refreshed = false;
   let retries = 0;
   for (;;) {
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const headers: Record<string, string> = { Accept: opts.file ? "*/*" : "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const token = isPublic ? null : getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -141,6 +152,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts: Re
       continue;
     }
     if (!res.ok) throw await toError(res);
+    if (opts.file) return { blob: await res.blob(), fileName: fileNameOf(res, path.split("/").pop() ?? "export") } as T;
     return res.status === 204 ? (undefined as T) : res.json();
   }
 }
@@ -201,5 +213,21 @@ export const httpAdapter: PosApi = {
     dashboard: (businessDate) => request("GET", "/reports/dashboard", undefined, { query: { businessDate } }),
     range: (r) => request("GET", "/reports/range", undefined, { query: { from: r.from, to: r.to } }),
     closing: (businessDate) => request("GET", "/reports/closing", undefined, { query: { businessDate } }),
+  },
+  exports: {
+    file: (report, format, p) =>
+      request("GET", `/exports/${report}`, undefined, {
+        file: true,
+        query: {
+          format,
+          from: p.range?.from,
+          to: p.range?.to,
+          businessDate: p.businessDate,
+          status: p.status,
+          method: p.method,
+          search: p.search,
+          types: p.types?.join(","),
+        },
+      }),
   },
 };

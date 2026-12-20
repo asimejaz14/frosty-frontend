@@ -154,32 +154,44 @@
 }
 
 /* Theme switch (see src/lib/theme-switch.ts).
-   reveal: the new theme grows as a circle from where it was tapped.
-   fade:   a plain crossfade (reduced motion, or no tap point). */
+   reveal: the new theme grows as a soft-edged circle from where it was tapped.
+   fade:   a plain crossfade (reduced motion, or no tap point).
+   The circle's area grows with the square of its radius, so an ease-out curve
+   floods the screen in the first instant; ease-in-out over ~0.9 s reads as one
+   calm sweep instead. */
+@property --vt-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 480ms;
-  animation-timing-function: var(--ease-out);
   mix-blend-mode: normal;
+}
+::view-transition-group(root) {
+  animation-duration: 900ms;
 }
 [data-theme-switch="reveal"]::view-transition-old(root) {
   animation: none;
 }
 [data-theme-switch="reveal"]::view-transition-new(root) {
-  animation-name: theme-reveal;
+  /* A feathered edge (the 120px band) instead of a hard clip. */
+  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 100%) var(--vt-y, 0%), #000 var(--vt-r), transparent calc(var(--vt-r) + 120px));
+  mask-image: radial-gradient(circle at var(--vt-x, 100%) var(--vt-y, 0%), #000 var(--vt-r), transparent calc(var(--vt-r) + 120px));
+  animation: theme-reveal 900ms cubic-bezier(0.45, 0, 0.25, 1) both;
 }
 [data-theme-switch="fade"]::view-transition-old(root) {
-  animation: theme-fade-out 280ms ease both;
+  animation: theme-fade-out 550ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 [data-theme-switch="fade"]::view-transition-new(root) {
-  animation: theme-fade-in 280ms ease both;
+  animation: theme-fade-in 550ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 @keyframes theme-reveal {
   from {
-    clip-path: circle(0 at var(--vt-x, 100%) var(--vt-y, 0%));
+    --vt-r: 0px;
   }
   to {
-    clip-path: circle(150vmax at var(--vt-x, 100%) var(--vt-y, 0%));
+    --vt-r: 160vmax;
   }
 }
 @keyframes theme-fade-out {
@@ -198,12 +210,12 @@
 .theme-fading *::before,
 .theme-fading *::after {
   transition:
-    background-color 300ms ease,
-    border-color 300ms ease,
-    color 300ms ease,
-    fill 300ms ease,
-    stroke 300ms ease,
-    box-shadow 300ms ease !important;
+    background-color 500ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 500ms cubic-bezier(0.4, 0, 0.2, 1),
+    color 500ms cubic-bezier(0.4, 0, 0.2, 1),
+    fill 500ms cubic-bezier(0.4, 0, 0.2, 1),
+    stroke 500ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 500ms cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -217,6 +229,6 @@
   /* A crossfade isn't motion, so the theme still fades gently. */
   [data-theme-switch]::view-transition-old(root),
   [data-theme-switch]::view-transition-new(root) {
-    animation-duration: 280ms !important;
+    animation-duration: 450ms !important;
   }
 }

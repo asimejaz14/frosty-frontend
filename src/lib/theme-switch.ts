@@ -17,7 +17,7 @@ export function registerThemeSetter(fn: SetTheme) {
  * - With the View Transitions API: the new theme is revealed as a circle
  *   growing from `origin` (the tap point), or a plain crossfade when the
  *   device asks for reduced motion or there is no origin.
- * - Without it: colors fade over 300 ms via a temporary class on <html>.
+ * - Without it: colors fade over 500 ms via a temporary class on <html>.
  */
 export function switchTheme(theme: string, origin?: { x: number; y: number } | null) {
   const set = setter;
@@ -40,5 +40,5 @@ export function switchTheme(theme: string, origin?: { x: number; y: number } | n
 
   root.classList.add("theme-fading");
   set(theme);
-  window.setTimeout(() => root.classList.remove("theme-fading"), 320);
+  window.setTimeout(() => root.classList.remove("theme-fading"), 540);
 }

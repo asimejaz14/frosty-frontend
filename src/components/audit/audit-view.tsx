@@ -12,8 +12,7 @@ import { SearchInput, Segmented } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page-header";
 import { businessDateOf } from "@/lib/business-day";
 import { cn } from "@/lib/cn";
-import { auditTable } from "@/lib/export";
-import { formatBusinessDate, formatTime } from "@/lib/format";
+import { formatBusinessDate, formatRange, formatTime } from "@/lib/format";
 import { rowIn } from "@/lib/motion";
 import { useAudit } from "@/lib/queries";
 import type { AuditEvent, AuditEventType, AuditQuery } from "@/lib/types";
@@ -63,7 +62,11 @@ export function AuditView() {
         actions={
           <>
             {range && today && <RangePicker value={range} onChange={setRange} today={today} />}
-            <ExportMenu build={() => auditTable(query, `audit-log${range ? `_${range.range.from}_to_${range.range.to}` : ""}`)} />
+            <ExportMenu
+              report="audit"
+              params={{ range: range?.range, search: query.search, types: query.types }}
+              message={`Frosty Terrace: audit log${range ? `, ${formatRange(range.range.from, range.range.to)}` : ""}`}
+            />
           </>
         }
       />

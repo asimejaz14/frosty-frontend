@@ -284,6 +284,38 @@ export interface AuditQuery {
   orderId?: string;
 }
 
+/* ---------- Exports (designed files from the server) ---------- */
+
+export type ExportReportId =
+  | "summary"
+  | "closing"
+  | "daily-sales"
+  | "monthly-revenue"
+  | "item-sales"
+  | "shisha"
+  | "payments"
+  | "adjustments"
+  | "customers"
+  | "orders"
+  | "audit";
+
+export type ExportFormat = "pdf" | "xlsx";
+
+/** Filters for an export: a date range, one business date, or a list's filters. */
+export interface ExportParams {
+  range?: DateRange;
+  businessDate?: string;
+  status?: OrderStatus | "all";
+  method?: PaymentMethod | "all";
+  search?: string;
+  types?: AuditEventType[];
+}
+
+export interface ExportFile {
+  blob: Blob;
+  fileName: string;
+}
+
 /* ---------- Report shapes ---------- */
 
 export interface RankedEntry {

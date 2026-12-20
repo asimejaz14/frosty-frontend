@@ -12,7 +12,6 @@ import { ExportMenu } from "@/components/ui/export-menu";
 import { SearchInput, Segmented } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/cn";
-import { ordersTable } from "@/lib/export";
 import { formatBusinessDateShort, formatRange, formatTime, lineLabel, orderName } from "@/lib/format";
 import { ease, rowIn } from "@/lib/motion";
 import { useOrders } from "@/lib/queries";
@@ -74,9 +73,16 @@ export function OrdersView() {
               </span>
             )}
             <ExportMenu
-              build={() =>
-                ordersTable(rows, `orders-${tab}${tab === "running" || !rangeValue ? "" : `_${rangeValue.range.from}_to_${rangeValue.range.to}`}`)
-              }
+              report="orders"
+              params={{
+                status: tab,
+                method: tab === "running" || tab === "cancelled" ? "all" : method,
+                search: q || undefined,
+                range: tab === "running" ? undefined : rangeValue?.range,
+              }}
+              message={`Frosty Terrace: ${tab === "all" ? "order history" : `${tab} orders`}${
+                tab === "running" || !rangeValue ? "" : `, ${formatRange(rangeValue.range.from, rangeValue.range.to)}`
+              }`}
             />
           </>
         }
