@@ -137,8 +137,8 @@ function OrderHeader({ order, onCancel }: { order: Order; onCancel: () => void }
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 text-sm">
           {order.status !== "running" && (
             <>
-              <Meta label="Customer" value={order.customerName ?? "None"} />
-              <Meta label="Table" value={order.tableNumber ?? "None"} />
+              <Meta label="Customer" value={order.customerName ?? "—"} />
+              <Meta label="Table" value={order.tableNumber ?? "—"} />
             </>
           )}
           <Meta

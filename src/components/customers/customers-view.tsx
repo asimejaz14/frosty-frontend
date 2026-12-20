@@ -211,7 +211,7 @@ function CustomerSheet({ customer, open, onOpenChange }: { customer: CustomerWit
           <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-[16px] border border-line bg-line">
             {[
               ["Completed visits", String(customer.visits)],
-              ["Last visit", customer.lastVisitAt ? formatDateTime(customer.lastVisitAt) : "None yet"],
+              ["Last visit", customer.lastVisitAt ? formatDateTime(customer.lastVisitAt) : "—"],
               ["Customer since", formatBusinessDateShort(businessDateOf(customer.createdAt))],
             ].map(([k, v]) => (
               <div key={k} className="bg-surface p-4">

@@ -44,7 +44,7 @@ export function LoginView() {
     if (mounted && hasSession() && me.data) router.replace(next);
   }, [mounted, me.data, next, router]);
 
-  const userErr = touched && !username.trim() ? "Enter your username" : null;
+  const userErr = touched && !username.trim() ? "Enter your username or email" : null;
   const passErr = touched && !password ? "Enter your password" : null;
   const serverErr = login.error instanceof Error ? login.error.message : null;
 
@@ -122,10 +122,12 @@ export function LoginView() {
               }}
               noValidate
             >
-              <Field label="Username" htmlFor="login-user" error={userErr}>
+              <Field label="Username or email" htmlFor="login-user" error={userErr}>
                 <Input
                   id="login-user"
                   autoComplete="username"
+                  // Shows the @ key on phone keyboards, since staff may sign in with an email address.
+                  inputMode="email"
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}

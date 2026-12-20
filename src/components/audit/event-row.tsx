@@ -104,13 +104,19 @@ export function EventIcon({ type, className }: { type: AuditEventType; className
   );
 }
 
+/** An empty value, shown as a dash: missing, or the log's own "None" ("None", "section: none"). */
+function blank(v: string | null | undefined) {
+  if (!v || /^none$/i.test(v.trim())) return "—";
+  return v.replace(/(:\s*)none\b/gi, "$1—");
+}
+
 export function Change({ change }: { change?: [string | undefined, string | undefined] }) {
   if (!change) return null;
   return (
     <span className="inline-flex items-center gap-1.5 text-[13px]">
-      <span className="tabular text-ink-3 line-through decoration-ink-3/40">{change[0] ?? "none"}</span>
+      <span className="tabular text-ink-3 line-through decoration-ink-3/40">{blank(change[0])}</span>
       <span aria-hidden className="text-ink-3">to</span>
-      <span className="tabular font-medium text-ink">{change[1] ?? "none"}</span>
+      <span className="tabular font-medium text-ink">{blank(change[1])}</span>
     </span>
   );
 }
