@@ -1,15 +1,11 @@
 /**
- * Deterministic demo data. Generated relative to "now" so the dashboard
- * always has a live business day, history for reports, and running orders.
+ * Demo data: about two months of trade up to "now", so the dashboard always
+ * has a live business day, history for reports, and running orders.
+ * `createSeed` builds it once; `catchUp` adds the trade since it was last used.
  */
 import { tableLabel } from "../format";
 import { DEFAULT_TABLE_AREAS, orderTable } from "../tables";
-import {
-  addDays,
-  businessDayBounds,
-  DEFAULT_CLOCK,
-  todayBusinessDate,
-} from "../business-day";
+import { addDays, businessDateOf, businessDayBounds, eachDay, weekdayIndex, type BusinessClock } from "../business-day";
 import type {
   AuditEvent,
   CategoryId,
@@ -32,6 +28,8 @@ const auditName = (line: Pick<OrderItem, "kind" | "shishaTier" | "name">) =>
 
 export interface MockDb {
   version: number;
+  /** When the demo was last changed, in ms. */
+  activeAt: number;
   settings: Settings;
   staff: Staff[];
   categories: MenuCategory[];
@@ -47,9 +45,7 @@ export interface MockDb {
   failedLogins: Record<string, { count: number; lockedUntil?: string }>;
 }
 
-const seedTables = DEFAULT_TABLE_AREAS.flatMap((a) => a.tables.map((t) => orderTable(a, t)));
-
-export const DB_VERSION = 9;
+export const DB_VERSION = 10;
 
 /** Shisha is priced by type. Flavors listed in PREMIUM are Premium; the rest Normal. */
 const TIER_PRICES: Record<ShishaTierId, number> = { normal: 2000, premium: 2400 };
@@ -75,6 +71,8 @@ export const STAFF: Staff[] = [
   { id: "stf_hamza", name: "Hamza Rauf", initials: "HR", username: "hamza", active: true, createdAt: STAFF_SINCE },
   { id: "stf_areeba", name: "Areeba Khan", initials: "AK", username: "areeba", active: true, createdAt: STAFF_SINCE },
   { id: "stf_bilal", name: "Bilal Siddiqui", initials: "BS", username: "bilal", active: true, createdAt: STAFF_SINCE },
+  { id: "stf_mariam", name: "Mariam Yousuf", initials: "MY", username: "mariam", active: true, createdAt: STAFF_SINCE },
+  { id: "stf_kamran", name: "Kamran Ali", initials: "KA", username: "kamran", active: false, createdAt: STAFF_SINCE },
 ];
 
 /** Menu sections for food and drinks, so staff can find items quickly. */
@@ -161,8 +159,25 @@ const FLAVOR_POPULARITY: Record<string, number> = {
   Watermelon: 2, "Lemon Mint": 3, Peach: 2, "Gum Mint": 2.5, Kiwi: 1.2, "Mango Ice": 1.5,
 };
 
-export function createSeed(now = new Date()): MockDb {
-  const rand = mulberry32(0x5f3759df);
+/** Price rises during the demo's history: item, old price, days ago. Orders before it were sold at the old price. */
+const PRICE_RISES: [string, number, number][] = [
+  ["Cold Coffee", 500, 38],
+  ["Chicken Tikka Pizza", 1750, 24],
+  ["Mint Margarita", 420, 11],
+];
+
+const HOUR = 3_600_000;
+const MIN = 60_000;
+/** The demo always shows at least this many open and finished orders today. */
+const MIN_RUNNING = 6;
+const MIN_FINISHED = 9;
+/** Only fill in missing trade after a break at least this long, so nothing appears by itself while someone is using it. */
+const BREAK_MS = 2 * HOUR;
+/** Orders left open longer than this before a break are settled during it. */
+const LONGEST_STAY = 4 * HOUR;
+
+const makeRand = (seed: number) => {
+  const rand = mulberry32(seed);
   const pick = <T,>(arr: T[]) => arr[Math.floor(rand() * arr.length)]!;
   const weighted = <T,>(items: T[], w: (t: T) => number) => {
     const total = items.reduce((s, t) => s + w(t), 0);
@@ -173,88 +188,106 @@ export function createSeed(now = new Date()): MockDb {
     }
     return items[items.length - 1]!;
   };
+  return { rand, pick, weighted };
+};
 
-  let idSeq = 1000;
-  const id = (p: string) => `${p}_${(idSeq++).toString(36)}`;
-  const nowMs = now.getTime();
-  const today = todayBusinessDate();
-  const firstDay = addDays(today, -HISTORY_DAYS + 1);
-  const seedOrigin = businessDayBounds(addDays(firstDay, -90)).start.toISOString();
+const clockOf = (db: MockDb): BusinessClock => ({ tz: db.settings.timezone, startHour: db.settings.dayStartHour });
 
-  const categories: MenuCategory[] = [
-    { id: "food", name: "Food", active: true },
-    { id: "beverage", name: "Drinks & Beverages", active: true },
-    { id: "shisha", name: "Shisha", active: true },
-  ];
+const byNewest = <T,>(key: (t: T) => string) => (a: T, b: T) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0);
 
-  const shishaTiers: ShishaTier[] = [
-    { id: "normal", name: "Normal", price: TIER_PRICES.normal, updatedAt: seedOrigin },
-    { id: "premium", name: "Premium", price: TIER_PRICES.premium, updatedAt: seedOrigin },
-  ];
-
-  const menu: MenuItem[] = MENU.map(([categoryId, name, basePrice, description]) => {
-    const tier: ShishaTierId | null = categoryId === "shisha" ? (PREMIUM.has(name) ? "premium" : "normal") : null;
-    return {
-      id: id("itm"),
-      categoryId,
-      name,
-      description: description ?? null,
-      section: categoryId === "shisha" ? null : (SECTION[name] ?? null),
-      basePrice: tier ? TIER_PRICES[tier] : basePrice,
-      shishaTier: tier,
-      available: !(name === "Pizza Fries" || name === "Kiwi"),
-      createdAt: seedOrigin,
-      updatedAt: seedOrigin,
-    };
-  });
-  const food = menu.filter((m) => m.categoryId === "food");
-  const drinks = menu.filter((m) => m.categoryId === "beverage");
-  const flavors = menu.filter((m) => m.categoryId === "shisha");
-
-  // Customers join over time; frequency follows a long tail.
-  const customers: (Customer & { weight: number })[] = NAMES.map((name, i) => {
-    const joinedDay = addDays(firstDay, Math.floor(rand() * (HISTORY_DAYS + 30)) - 30);
-    const start = businessDayBounds(joinedDay).start.getTime() + (12 + rand() * 12) * 3_600_000;
-    const at = new Date(Math.min(start, nowMs - 86_400_000)).toISOString();
-    return { id: id("cus"), name, createdAt: at, updatedAt: at, weight: 1 / (1 + i * 0.12) };
-  });
-
-  const orders: Order[] = [];
-  const audit: AuditEvent[] = [];
-  let orderNo = 1001;
-  const staffOf = () => weighted(STAFF, (s) => (s.id === "stf_hamza" ? 2 : 1));
-
-  const log = (e: Omit<AuditEvent, "id" | "actorName">) => {
-    const actor = STAFF.find((s) => s.id === e.actorId)!;
-    audit.push({ id: id("evt"), actorName: actor.name, ...e });
+/** Adds the restaurant's trade between two instants to `db`, as if staff had recorded it. */
+function simulate(db: MockDb, fromMs: number, nowMs: number, seed: number) {
+  const { rand, pick, weighted } = makeRand(seed);
+  const clock = clockOf(db);
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const id = (p: string) => `${p}_${(db.seq.id++).toString(36)}`;
+  const today = businessDateOf(new Date(nowMs), clock);
+  const staff = db.staff.filter((s) => s.active);
+  const tables = (db.settings.tableAreas ?? DEFAULT_TABLE_AREAS).flatMap((a) => a.tables.map((t) => orderTable(a, t)));
+  // Regulars come often: the earlier in the list, the more visits.
+  const regulars = db.customers.map((c, i) => ({ c, weight: 1 / (1 + i * 0.12) }));
+  const on = db.menu.filter((m) => m.available);
+  const food = on.filter((m) => m.categoryId === "food");
+  const drinks = on.filter((m) => m.categoryId === "beverage");
+  const flavors = on.filter((m) => m.categoryId === "shisha");
+  const rises = new Map(PRICE_RISES.map(([name, old, days]) => [name, { old, until: nowMs - days * 24 * HOUR }]));
+  const priceAt = (m: MenuItem, ms: number) => {
+    const r = rises.get(m.name);
+    return r && ms < r.until ? r.old : m.basePrice;
   };
 
-  for (let day = firstDay; day <= today; day = addDays(day, 1)) {
-    const { start } = businessDayBounds(day, DEFAULT_CLOCK);
-    const dow = new Date(start).getUTCDay(); // Fri = 5, Sat = 6
+  const log = (e: Omit<AuditEvent, "id" | "actorName">) =>
+    db.audit.push({ id: id("evt"), actorName: db.staff.find((s) => s.id === e.actorId)!.name, ...e });
+
+  for (const day of eachDay(businessDateOf(new Date(fromMs), clock), today)) {
+    const start = businessDayBounds(day, clock).start.getTime();
+    const weekday = weekdayIndex(day); // Fri = 4, Sat = 5, Sun = 6
     const isToday = day === today;
-    const base = dow === 5 || dow === 6 ? 27 : dow === 0 ? 22 : 15;
-    const count = Math.round(base * (0.8 + rand() * 0.4));
 
-    for (let n = 0; n < count; n++) {
-      const slot = weighted(
-        Array.from({ length: 24 }, (_, i) => i),
-        (i) => SLOT_WEIGHTS[i]!,
-      );
-      const createdMs = start.getTime() + (slot + rand()) * 3_600_000;
-      if (createdMs > nowMs - 3 * 60_000) continue;
-      const created = new Date(createdMs).toISOString();
-      const actor = staffOf();
+    // Who came, when, and how long they stayed, in the order they arrived.
+    const base = weekday === 4 || weekday === 5 ? 27 : weekday === 6 ? 22 : 15;
+    let visits = Array.from({ length: Math.round(base * (0.8 + rand() * 0.4)) }, () => {
+      const slot = weighted(SLOT_WEIGHTS.map((_, i) => i), (i) => SLOT_WEIGHTS[i]!);
+      return { at: start + (slot + rand()) * HOUR, stay: (45 + rand() * 110) * MIN, keep: false };
+    }).filter((v) => v.at > fromMs && v.at < nowMs - 3 * MIN);
 
-      // Identification: table only, customer only, or both.
-      const eligible = customers.filter((c) => c.createdAt <= created);
-      const r = rand();
-      const customer = r < 0.62 && eligible.length ? weighted(eligible, (c) => c.weight) : undefined;
-      const table = !customer || rand() < 0.7 ? pick(seedTables) : undefined;
+    if (isToday) {
+      const earliest = Math.max(start, fromMs);
+      const open = db.orders.filter((o) => o.status === "running").length + visits.filter((v) => v.at + v.stay > nowMs).length;
+      for (let i = open; i < MIN_RUNNING; i++) {
+        const at = nowMs - (4 + rand() * 70) * MIN;
+        if (at > earliest) visits.push({ at, stay: nowMs - at + HOUR, keep: true });
+      }
+      const finished =
+        db.orders.filter((o) => o.businessDate === today && o.status === "completed").length + visits.filter((v) => v.at + v.stay <= nowMs).length;
+      const from = Math.max(earliest, nowMs - 8 * HOUR);
+      const room = nowMs - 60 * MIN - from;
+      for (let i = finished; i < MIN_FINISHED && room > 0; i++)
+        visits.push({ at: from + rand() * room, stay: (35 + rand() * 22) * MIN, keep: true });
+    }
+    visits = visits.sort((a, b) => a.at - b.at);
+
+    // The shift: two people sign in, and out after closing.
+    const shift = [...staff].sort(() => rand() - 0.5).slice(0, 2);
+    shift.forEach((s, i) => {
+      const inAt = start + (7 + i * 4 + rand()) * HOUR;
+      const outAt = start + (19 + i * 2.5 + rand()) * HOUR;
+      const base = { entity: "staff" as const, entityId: s.id, entityLabel: s.name, actorId: s.id };
+      if (inAt > fromMs && inAt < nowMs) {
+        log({ type: "auth.signed_in", at: iso(inAt), ...base });
+        s.lastSignInAt = iso(inAt);
+      }
+      if (outAt > fromMs && outAt < nowMs) log({ type: "auth.signed_out", at: iso(outAt), ...base });
+    });
+
+    // Something runs out for part of the evening on some days.
+    if (rand() < 0.3 && on.length) {
+      const m = pick(on);
+      const at = start + (13 + rand() * 4) * HOUR;
+      const back = at + (2 + rand() * 3) * HOUR;
+      if (at > fromMs && back < nowMs) {
+        const base = { type: "menu.updated" as const, entity: "menu_item" as const, entityId: m.id, entityLabel: m.name, actorId: pick(shift).id };
+        log({ ...base, at: iso(at), prev: "available: true", next: "available: false" });
+        log({ ...base, at: iso(back), prev: "available: false", next: "available: true" });
+      }
+    }
+
+    for (const { at: createdMs, stay, keep } of visits) {
+      const created = iso(createdMs);
+      const actor = pick(shift);
+      const stillHere = isToday && createdMs + stay > nowMs;
+
+      // Known by customer, table, or both. Two open orders never share a table.
+      const known = regulars.filter((r) => r.c.createdAt <= created);
+      const customer = rand() < 0.62 && known.length ? weighted(known, (r) => r.weight).c : undefined;
+      const taken = stillHere ? new Set(db.orders.filter((o) => o.status === "running").map((o) => o.tableNumber)) : null;
+      const free = taken ? tables.filter((t) => !taken.has(t)) : tables;
+      const table = free.length && (!customer || rand() < 0.7) ? pick(free) : undefined;
+      if (!customer && !table) continue;
 
       const order: Order = {
         id: id("ord"),
-        number: orderNo++,
+        number: db.seq.order++,
         customerId: customer?.id,
         customerName: customer?.name,
         tableNumber: table,
@@ -269,144 +302,235 @@ export function createSeed(now = new Date()): MockDb {
         updatedAt: created,
         createdBy: actor.id,
       };
+      const about = { entity: "order" as const, entityId: order.id, entityLabel: `#${order.number}`, actorId: actor.id };
       log({
-        type: "order.created", entity: "order", entityId: order.id, entityLabel: `#${order.number}`,
-        actorId: actor.id, at: created,
+        type: "order.created", at: created, ...about,
         details: [order.customerName, order.tableNumber && tableLabel(order.tableNumber)].filter(Boolean).join(", "),
       });
 
-      let t = createdMs + 60_000;
+      // Everything on the order happens before the guests leave, and before now.
+      const last = Math.min(nowMs, createdMs + stay) - 2 * MIN;
+      let t = createdMs;
+      const tick = () => {
+        t = Math.min(t + (0.5 + rand() * 4) * MIN, Math.max(last, createdMs));
+        return iso(t);
+      };
       const addLine = (line: Omit<OrderItem, "id" | "orderId" | "lineTotal" | "addedAt">) => {
-        t += Math.floor(rand() * 4 * 60_000);
-        const at = new Date(Math.min(t, nowMs - 60_000)).toISOString();
+        const at = tick();
         const existing = order.items.find(
-          (i) =>
-            i.unitPrice === line.unitPrice &&
-            ((line.kind === "menu" && i.menuItemId === line.menuItemId) ||
-              (line.kind === "shisha" && i.comboKey === line.comboKey)),
+          (i) => i.unitPrice === line.unitPrice && (line.kind === "menu" ? i.menuItemId === line.menuItemId : i.comboKey === line.comboKey),
         );
-        if (existing) existing.quantity += line.quantity;
-        else
-          order.items.push({ ...line, id: id("li"), orderId: order.id, lineTotal: 0, addedAt: at });
-        log({
-          type: "item.added", entity: "order", entityId: order.id, entityLabel: `#${order.number}`,
-          actorId: actor.id, at, next: `${line.quantity} × ${auditName(line)}`,
-        });
-        if (line.unitPrice !== line.basePrice) {
+        if (existing) {
           log({
-            type: "item.price_changed", entity: "order", entityId: order.id, entityLabel: `#${order.number}`,
-            actorId: actor.id, at, prev: String(line.basePrice), next: String(line.unitPrice), details: auditName(line),
+            type: "item.quantity_changed", at, ...about,
+            prev: String(existing.quantity), next: String(existing.quantity + line.quantity), details: auditName(line),
           });
+          existing.quantity += line.quantity;
+          return;
         }
+        order.items.push({ ...line, id: id("li"), orderId: order.id, lineTotal: 0, addedAt: at });
+        log({ type: "item.added", at, ...about, next: `${line.quantity} × ${auditName(line)}` });
+        if (line.unitPrice !== line.basePrice)
+          log({ type: "item.price_changed", at, ...about, prev: String(line.basePrice), next: String(line.unitPrice), details: auditName(line) });
+      };
+      const addMenu = (m: MenuItem, quantity: number, off = 0) => {
+        const basePrice = priceAt(m, createdMs);
+        addLine({ kind: "menu", category: m.categoryId, menuItemId: m.id, name: m.name, basePrice, unitPrice: basePrice - off, quantity });
       };
 
-      // Shishas
-      const shishaCount = rand() < 0.78 ? (rand() < 0.3 ? 2 : 1) + (rand() < 0.08 ? 1 : 0) : 0;
-      for (let s = 0; s < shishaCount; s++) {
+      const shishas = rand() < 0.78 ? (rand() < 0.3 ? 2 : 1) + (rand() < 0.08 ? 1 : 0) : 0;
+      for (let s = 0; s < shishas; s++) {
         const tier: ShishaTierId = rand() < 0.3 ? "premium" : "normal";
         const pool = flavors.filter((f) => f.shishaTier === tier);
+        if (!pool.length) continue;
         const k = Math.min(pool.length, MAX_FLAVORS, rand() < 0.45 ? 1 : rand() < 0.85 ? 2 : 3);
-        const chosen = new Set<(typeof flavors)[number]>();
+        const chosen = new Set<MenuItem>();
         while (chosen.size < k) chosen.add(weighted(pool, (f) => FLAVOR_POPULARITY[f.name] ?? 1));
         const sel = [...chosen].map((f) => ({ id: id("fs"), flavorId: f.id, flavorName: f.name }));
-        const basePrice = TIER_PRICES[tier];
-        const adjusted = rand() < 0.1 ? basePrice - pick([100, 200, 300]) : basePrice;
+        const basePrice = db.shishaTiers.find((x) => x.id === tier)!.price;
         addLine({
-          kind: "shisha", category: "shisha", name: comboName(sel.map((x) => x.flavorName)),
-          basePrice, unitPrice: adjusted, quantity: 1, flavors: sel, comboKey: comboKeyOf(sel.map((x) => x.flavorId)), shishaTier: tier,
+          kind: "shisha", category: "shisha", name: comboName(sel.map((x) => x.flavorName)), basePrice,
+          unitPrice: rand() < 0.1 ? Math.max(0, basePrice - pick([100, 200, 300])) : basePrice,
+          quantity: 1, flavors: sel, comboKey: comboKeyOf(sel.map((x) => x.flavorId)), shishaTier: tier,
         });
       }
-      // Drinks
-      const drinkCount = Math.floor(rand() * 3) + (shishaCount ? 0 : 1);
-      for (let d = 0; d < drinkCount; d++) {
-        const m = weighted(drinks, (x) => (x.name.includes("Chai") ? 3 : x.name.includes("Margarita") ? 3.5 : 1.4));
-        addLine({
-          kind: "menu", category: "beverage", menuItemId: m.id, name: m.name,
-          basePrice: m.basePrice, unitPrice: m.basePrice, quantity: rand() < 0.35 ? 2 : 1,
-        });
-      }
-      // Food
+      const drinkCount = Math.floor(rand() * 3) + (shishas ? 0 : 1);
+      for (let d = 0; d < drinkCount && drinks.length; d++)
+        addMenu(weighted(drinks, (x) => (x.name.includes("Chai") ? 3 : x.name.includes("Margarita") ? 3.5 : 1.4)), rand() < 0.35 ? 2 : 1);
       const foodCount = rand() < 0.55 ? Math.floor(rand() * 3) + 1 : 0;
-      for (let f = 0; f < foodCount; f++) {
-        const m = weighted(food, (x) => (x.name.includes("Fries") ? 3 : x.name.includes("Pizza") ? 2.4 : 1.3));
-        addLine({
-          kind: "menu", category: "food", menuItemId: m.id, name: m.name, basePrice: m.basePrice,
-          unitPrice: rand() < 0.04 ? m.basePrice - 100 : m.basePrice, quantity: 1,
-        });
+      for (let f = 0; f < foodCount && food.length; f++)
+        addMenu(weighted(food, (x) => (x.name.includes("Fries") ? 3 : x.name.includes("Pizza") ? 2.4 : 1.3)), 1, rand() < 0.04 ? 100 : 0);
+      if (!order.items.length && on.length) {
+        const m = pick(drinks.length ? drinks : on);
+        if (m.categoryId !== "shisha") addMenu(m, 1);
       }
-      if (!order.items.length) {
-        const m = pick(drinks);
-        addLine({ kind: "menu", category: "beverage", menuItemId: m.id, name: m.name, basePrice: m.basePrice, unitPrice: m.basePrice, quantity: 1 });
+
+      // Now and then an item comes off again, or guests move table.
+      if (order.items.length > 2 && rand() < 0.07) {
+        const line = order.items.pop()!;
+        log({ type: "item.removed", at: tick(), ...about, prev: `${line.quantity} × ${auditName(line)}` });
+      }
+      if (order.tableNumber && !stillHere && rand() < 0.04) {
+        const label = () => [order.customerName, tableLabel(order.tableNumber!)].filter(Boolean).join(", ");
+        const prev = label();
+        order.tableNumber = pick(tables.filter((x) => x !== order.tableNumber));
+        log({ type: "order.updated", at: tick(), ...about, prev, next: label() });
       }
       recalc(order);
+      if (rand() < 0.03) {
+        log({ type: "order.service_charge_changed", at: tick(), ...about, prev: String(order.serviceCharge), next: "0" });
+        order.serviceCharge = 0;
+        order.serviceChargeEdited = true;
+        recalc(order);
+      }
+      order.updatedAt = iso(t);
 
-      // Lifecycle
-      const ageMin = (nowMs - createdMs) / 60_000;
-      const stayMin = 45 + rand() * 110;
-      const stillHere = isToday && ageMin < stayMin;
-      if (stillHere) {
-        order.updatedAt = new Date(t).toISOString();
-      } else if (rand() < 0.065) {
-        const at = new Date(createdMs + (10 + rand() * 30) * 60_000).toISOString();
+      if (!stillHere && !keep && rand() < 0.065) {
+        const at = iso(Math.min(t + (4 + rand() * 12) * MIN, nowMs - MIN));
         order.status = "cancelled";
         order.cancelledAt = at;
         order.updatedAt = at;
-        order.cancellationReason = pick([
-          "Customer left before service",
-          "Duplicate order",
-          "Customer changed their mind",
-          undefined,
-          undefined,
-        ]);
-        log({
-          type: "order.cancelled", entity: "order", entityId: order.id, entityLabel: `#${order.number}`,
-          actorId: actor.id, at, details: order.cancellationReason,
-        });
-      } else {
-        const at = new Date(Math.min(createdMs + stayMin * 60_000, nowMs - 60_000)).toISOString();
-        const method: PaymentMethod = rand() < 0.58 ? "cash" : "online";
-        const received =
-          method === "cash" ? Math.ceil(order.total / 500) * 500 + (rand() < 0.3 ? 500 : 0) : order.total;
-        order.payments.push({
-          id: id("pay"), orderId: order.id, amount: order.total, amountReceived: received, method,
-          status: "received", paidAt: at, actorId: actor.id,
-        });
-        order.paymentStatus = "paid";
-        order.status = "completed";
-        order.completedAt = at;
-        order.updatedAt = at;
-        log({
-          type: "payment.recorded", entity: "order", entityId: order.id, entityLabel: `#${order.number}`,
-          actorId: actor.id, at, next: String(order.total), details: method === "cash" ? "Cash" : "Online",
-        });
-        log({ type: "order.completed", entity: "order", entityId: order.id, entityLabel: `#${order.number}`, actorId: actor.id, at });
+        order.cancellationReason = pick(["Customer left before service", "Duplicate order", "Customer changed their mind", undefined]);
+        log({ type: "order.cancelled", at, ...about, details: order.cancellationReason });
+      } else if (!stillHere) {
+        settle(db, order, Math.min(createdMs + stay, nowMs - MIN), rand);
       }
-      orders.push(order);
+      db.orders.push(order);
     }
   }
+}
 
-  for (const c of customers) {
-    if (c.createdAt >= businessDayBounds(firstDay).start.toISOString()) {
-      log({ type: "customer.created", entity: "customer", entityId: c.id, entityLabel: c.name, actorId: "stf_hamza", at: c.createdAt });
-    }
+/** Takes payment for an order and completes it. */
+function settle(db: MockDb, order: Order, ms: number, rand: () => number) {
+  const at = new Date(ms).toISOString();
+  const method: PaymentMethod = rand() < 0.58 ? "cash" : "online";
+  const received = method === "cash" ? Math.ceil(order.total / 500) * 500 + (rand() < 0.3 ? 500 : 0) : order.total;
+  const id = (p: string) => `${p}_${(db.seq.id++).toString(36)}`;
+  order.payments.push({
+    id: id("pay"), orderId: order.id, amount: order.total, amountReceived: received, method, status: "received", paidAt: at, actorId: order.createdBy,
+  });
+  order.paymentStatus = "paid";
+  order.status = "completed";
+  order.completedAt = at;
+  order.updatedAt = at;
+  const about = {
+    entity: "order" as const, entityId: order.id, entityLabel: `#${order.number}`, actorId: order.createdBy,
+    actorName: db.staff.find((s) => s.id === order.createdBy)?.name ?? "Staff", at,
+  };
+  db.audit.push({ id: id("evt"), type: "payment.recorded", next: String(order.total), details: method === "cash" ? `Cash, received ${received}` : "Online", ...about });
+  db.audit.push({ id: id("evt"), type: "order.completed", ...about });
+}
+
+function sortNewestFirst(db: MockDb) {
+  // Events in the same instant keep the order they were recorded in, newest first.
+  db.audit.sort((a, b) => byNewest<AuditEvent>((e) => e.at)(a, b) || parseInt(b.id.split("_")[1]!, 36) - parseInt(a.id.split("_")[1]!, 36));
+  db.orders.sort(byNewest((o) => o.createdAt));
+}
+
+/**
+ * Brings saved demo data up to now after a break: guests who were still here
+ * have paid, trade since then is filled in, and the oldest days drop off.
+ * Everything changed in the demo stays. Returns whether anything changed.
+ */
+export function catchUp(db: MockDb, now = new Date()) {
+  const nowMs = now.getTime();
+  if (nowMs - db.activeAt < BREAK_MS) return false;
+  const clock = clockOf(db);
+  const { rand } = makeRand(Math.floor(nowMs / MIN));
+
+  for (const o of db.orders) {
+    const opened = new Date(o.createdAt).getTime();
+    if (o.status !== "running" || !o.items.length || nowMs - opened < LONGEST_STAY) continue;
+    const lastTouched = new Date(o.updatedAt).getTime();
+    settle(db, o, Math.min(Math.max(opened + (60 + rand() * 90) * MIN, lastTouched + 5 * MIN), nowMs - MIN), rand);
   }
 
-  audit.sort((a, b) => (a.at < b.at ? 1 : -1));
-  orders.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  const firstDay = addDays(businessDateOf(now, clock), -HISTORY_DAYS + 1);
+  const oldest = businessDayBounds(firstDay, clock).start;
+  simulate(db, Math.max(db.activeAt, oldest.getTime()), nowMs, Math.floor(nowMs / MIN));
+  db.orders = db.orders.filter((o) => o.businessDate >= firstDay || o.status === "running");
+  db.audit = db.audit.filter((e) => e.at >= oldest.toISOString());
+  sortNewestFirst(db);
+  db.activeAt = nowMs;
+  return true;
+}
 
-  return {
+export function createSeed(now = new Date()): MockDb {
+  const { rand } = makeRand(0x5f3759df);
+  const nowMs = now.getTime();
+  const settings: Settings = {
+    businessName: "Frosty Terrace", timezone: "Asia/Karachi", dayStartHour: 4, currency: "PKR", tableAreas: structuredClone(DEFAULT_TABLE_AREAS),
+  };
+  const clock = { tz: settings.timezone, startHour: settings.dayStartHour };
+  const firstDay = addDays(businessDateOf(now, clock), -HISTORY_DAYS + 1);
+  const opening = businessDayBounds(firstDay, clock).start.getTime();
+  const seedOrigin = new Date(opening - 90 * 24 * HOUR).toISOString();
+  const seq = { order: 1001, id: 1000 };
+  const id = (p: string) => `${p}_${(seq.id++).toString(36)}`;
+
+  const db: MockDb = {
     version: DB_VERSION,
-    settings: { businessName: "Frosty Terrace", timezone: "Asia/Karachi", dayStartHour: 4, currency: "PKR", tableAreas: structuredClone(DEFAULT_TABLE_AREAS) },
-    staff: STAFF,
-    categories,
-    menu,
-    shishaTiers,
-    customers: customers.map((c) => ({ id: c.id, name: c.name, createdAt: c.createdAt, updatedAt: c.updatedAt })),
-    orders,
-    audit,
-    seq: { order: orderNo, id: idSeq },
+    activeAt: nowMs,
+    settings,
+    staff: structuredClone(STAFF),
+    categories: [
+      { id: "food", name: "Food", active: true },
+      { id: "beverage", name: "Drinks & Beverages", active: true },
+      { id: "shisha", name: "Shisha", active: true },
+    ],
+    menu: MENU.map(([categoryId, name, basePrice, description]) => {
+      const tier: ShishaTierId | null = categoryId === "shisha" ? (PREMIUM.has(name) ? "premium" : "normal") : null;
+      const rise = PRICE_RISES.find(([n]) => n === name);
+      return {
+        id: id("itm"),
+        categoryId,
+        name,
+        description: description ?? null,
+        section: categoryId === "shisha" ? null : (SECTION[name] ?? null),
+        basePrice: tier ? TIER_PRICES[tier] : basePrice,
+        shishaTier: tier,
+        available: !(name === "Pizza Fries" || name === "Kiwi"),
+        createdAt: seedOrigin,
+        updatedAt: rise ? new Date(nowMs - rise[2] * 24 * HOUR).toISOString() : seedOrigin,
+      };
+    }),
+    shishaTiers: [
+      { id: "normal", name: "Normal", price: TIER_PRICES.normal, updatedAt: seedOrigin },
+      { id: "premium", name: "Premium", price: TIER_PRICES.premium, updatedAt: seedOrigin },
+    ],
+    // New customers keep joining over the two months.
+    customers: NAMES.map((name) => {
+      const joined = opening + (Math.floor(rand() * (HISTORY_DAYS + 30)) - 30) * 24 * HOUR + (12 + rand() * 8) * HOUR;
+      const at = new Date(Math.min(joined, nowMs - (1 + rand() * 40) * HOUR)).toISOString();
+      return { id: id("cus"), name, createdAt: at, updatedAt: at };
+    }),
+    orders: [],
+    audit: [],
+    seq,
     credentials: Object.fromEntries(STAFF.map((s) => [s.id, DEMO_PASSWORD])),
     sessions: [],
     failedLogins: {},
   };
+
+  simulate(db, opening - 1, nowMs, 0x1f123bb5);
+
+  const by = { actorId: "stf_hamza", actorName: "Hamza Rauf" };
+  for (const c of db.customers)
+    if (c.createdAt >= new Date(opening).toISOString())
+      db.audit.push({ id: id("evt"), type: "customer.created", entity: "customer", entityId: c.id, entityLabel: c.name, at: c.createdAt, ...by });
+  for (const [name, old, days] of PRICE_RISES) {
+    const m = db.menu.find((x) => x.name === name)!;
+    db.audit.push({
+      id: id("evt"), type: "menu.updated", entity: "menu_item", entityId: m.id, entityLabel: name,
+      at: new Date(nowMs - days * 24 * HOUR).toISOString(), prev: `basePrice: ${old}`, next: `basePrice: ${m.basePrice}`, ...by,
+    });
+  }
+  const left = db.staff.find((s) => !s.active)!;
+  left.lastSignInAt = new Date(nowMs - 31 * 24 * HOUR).toISOString();
+  db.audit.push({
+    id: id("evt"), type: "staff.updated", entity: "staff", entityId: left.id, entityLabel: left.name,
+    at: new Date(nowMs - 30 * 24 * HOUR).toISOString(), details: "deactivated", ...by,
+  });
+  sortNewestFirst(db);
+  return db;
 }

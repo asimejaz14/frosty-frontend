@@ -6,6 +6,7 @@ import { ThemeProvider, useTheme } from "next-themes";
 import { useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "sonner";
 import { DrawnCheck } from "@/components/ui/effects";
+import { onDemoFlagChange, reloadHome } from "@/lib/demo";
 import { registerThemeSetter } from "@/lib/theme-switch";
 
 function ThemedToaster() {
@@ -34,6 +35,12 @@ function ThemedToaster() {
 function ThemeSetterBridge() {
   const { setTheme } = useTheme();
   useEffect(() => registerThemeSetter(setTheme), [setTheme]);
+  return null;
+}
+
+/** Demo mode was switched in another tab: this one follows, so it never shows the wrong data. */
+function DemoModeSync() {
+  useEffect(() => onDemoFlagChange(reloadHome), []);
   return null;
 }
 
@@ -75,6 +82,7 @@ export function Providers({ children }: { children: ReactNode }) {
           <ThemedToaster />
           <ThemeColorSync />
           <ThemeSetterBridge />
+          <DemoModeSync />
         </MotionConfig>
       </QueryClientProvider>
     </ThemeProvider>

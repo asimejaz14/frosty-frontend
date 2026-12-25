@@ -17,11 +17,12 @@ import { testSlipHtml } from "@/lib/receipt";
 import { switchTheme } from "@/lib/theme-switch";
 import { AccountSection, StaffSection } from "./staff-section";
 import { useMounted } from "@/lib/hooks";
+import { DemoSection } from "./demo-section";
 import { TablesSection } from "./tables-section";
 
-function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+function Section({ id, title, description, children }: { id?: string; title: string; description: string; children: ReactNode }) {
   return (
-    <section className="grid gap-5 border-t border-line py-8 first:border-t-0 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-12">
+    <section id={id} className="scroll-mt-20 grid gap-5 border-t border-line py-8 first:border-t-0 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-12">
       <div>
         <h2 className="text-[15px] font-semibold">{title}</h2>
         <p className="mt-1 text-sm text-ink-2">{description}</p>
@@ -195,6 +196,10 @@ export function SettingsView() {
 
         <Section title="Staff accounts" description="Everyone who can sign in. There is a single role in this release, so any signed-in person can add, deactivate or reset accounts.">
           <StaffSection />
+        </Section>
+
+        <Section id="demo" title="Demo data" description="Show the whole portal with a sample restaurant. Everything works, but it is saved only on this device and nothing goes to the server.">
+          <DemoSection ready={!!settings.data} />
         </Section>
 
       </div>

@@ -9,9 +9,10 @@ import { useNow } from "@/components/ui/date";
 import { DecodeText } from "@/components/ui/effects";
 import { Field, Input, Switch } from "@/components/ui/form";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
-import { API_MODE } from "@/lib/api";
 import { hasSession } from "@/lib/auth-token";
 import { cn } from "@/lib/cn";
+import { DEMO, HAS_SERVER } from "@/lib/demo";
+import { leaveDemo } from "@/lib/demo-switch";
 import { useMounted } from "@/lib/hooks";
 import { DEMO_PASSWORD, STAFF } from "@/lib/mock/seed";
 import { ease, fadeUp, staggerParent } from "@/lib/motion";
@@ -173,14 +174,14 @@ export function LoginView() {
               Forgot your password? A colleague can reset it from Settings.
             </motion.p>
 
-            {API_MODE === "mock" && (
+            {mounted && DEMO && (
               <motion.div variants={fadeUp} className="mt-8 rounded-[16px] border border-dashed border-line-strong p-4">
-                <p className="text-xs font-medium text-ink-2">Demo accounts (dummy data mode)</p>
+                <p className="text-xs font-medium text-ink-2">Demo accounts</p>
                 <p className="mt-1 text-xs text-ink-3">
                   Password for all: <span className="font-mono text-ink-2">{DEMO_PASSWORD}</span>
                 </p>
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  {STAFF.map((s) => (
+                  {STAFF.filter((s) => s.active).map((s) => (
                     <button
                       key={s.id}
                       type="button"
@@ -198,6 +199,11 @@ export function LoginView() {
                     </button>
                   ))}
                 </div>
+                {HAS_SERVER && (
+                  <button type="button" onClick={leaveDemo} className="mt-3 text-xs font-medium text-ink-2 underline underline-offset-4 hover:text-ink">
+                    Leave the demo
+                  </button>
+                )}
               </motion.div>
             )}
           </motion.div>

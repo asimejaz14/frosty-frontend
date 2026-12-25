@@ -27,6 +27,8 @@ import type {
   DashboardData,
   DateRange,
   DaySeriesPoint,
+  ExportParams,
+  ExportReportId,
   HourBucket,
   MenuItem,
   MenuItemInput,
@@ -46,7 +48,7 @@ import type {
 } from "../types";
 import { checkAreas, cleanAreas, describeAreas } from "../tables";
 import { checkFlavors, comboKeyOf, comboName, duplicateMessage, findDuplicate, recalc } from "./rules";
-import { createSeed, DB_VERSION, type MockDb } from "./seed";
+import { catchUp, createSeed, DB_VERSION, type MockDb } from "./seed";
 
 const STORAGE_KEY = "frosty-pos-mock-db";
 
@@ -78,19 +80,36 @@ function load(): MockDb {
     persist();
   }
   setClock({ tz: db.settings.timezone, startHour: db.settings.dayStartHour });
+  // Opened again after a break: fill in the trade since then, so "today" is never empty.
+  if (catchUp(db)) persist();
   return db;
 }
 
 function persist() {
   if (typeof window === "undefined") return;
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-    } catch {
-      /* quota exceeded: demo keeps working in memory */
-    }
-  }, 120);
+  saveTimer = setTimeout(flush, 120);
+}
+
+/** Writes pending changes to storage now. */
+export function flush() {
+  if (!saveTimer || !db) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  db.activeAt = Date.now();
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+  } catch {
+    /* quota exceeded: demo keeps working in memory */
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", flush);
+  // Another tab saved: read its data on the next call instead of overwriting it.
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_KEY && !saveTimer) db = null;
+  });
 }
 
 const nowIso = () => new Date().toISOString();
@@ -187,6 +206,16 @@ export const auth = {
     audit({ type: "auth.signed_in", entity: "staff", entityId: user.id, entityLabel: user.name, details: remember ? "Remembered device" : undefined });
     persist();
     return { token, expiresAt, user };
+  },
+  /** Signs in the first demo colleague without a password, for the switch in Settings. */
+  demoSession() {
+    const db = load();
+    const user = db.staff.find((s) => s.active)!;
+    const expiresAt = new Date(Date.now() + REMEMBER_MS).toISOString();
+    const token = randomToken();
+    db.sessions.push({ token, staffId: user.id, expiresAt });
+    persist();
+    return { token, expiresAt };
   },
   logout(token: string | null) {
     const db = load();
@@ -911,6 +940,27 @@ export const reports = {
     };
   },
 };
+
+/** The rows behind an export, from the same queries the screens use. */
+export function exportSource(report: ExportReportId, p: ExportParams) {
+  const day = p.businessDate ?? p.range?.to;
+  if (report === "closing" && !day) throw new ApiError("Choose a business date", 422);
+  if (!p.range && !["closing", "orders", "audit"].includes(report)) throw new ApiError("Choose a date range", 422);
+  const names = new Map(load().staff.map((s) => [s.id, s.name]));
+  return {
+    business: load().settings.businessName,
+    closing: report === "closing" ? reports.closing(day!) : null,
+    range: report !== "closing" && p.range ? reports.range(p.range) : null,
+    orders: report === "orders" ? orders.list({ status: p.status, method: p.method, search: p.search, range: p.range }) : [],
+    audit: report === "audit" ? auditLog.list({ search: p.search, types: p.types, range: p.range }, 0, Infinity).items : [],
+    customers: report === "customers" ? customers.list().map((c) => ({ ...c, periodVisits: periodVisits(c.id, p.range!) })) : [],
+    staffNames: Object.fromEntries(names) as Record<string, string>,
+  };
+}
+export type ExportSource = ReturnType<typeof exportSource>;
+
+const periodVisits = (customerId: string, range: DateRange) =>
+  load().orders.filter((o) => o.customerId === customerId && o.status === "completed" && inRange(o.businessDate, range)).length;
 
 function customerReport(range: DateRange): CustomerReport {
   const c = clock();

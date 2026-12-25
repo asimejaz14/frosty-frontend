@@ -5,6 +5,7 @@
  * `src/lib/queries.ts`, which call `api`. To go live, set
  * NEXT_PUBLIC_API_MODE=http and NEXT_PUBLIC_API_URL=https://... and make
  * sure the backend implements the routes in `http-adapter.ts`.
+ * On a live build, Settings can switch this device to demo data (`demo.ts`).
  */
 import type {
   AddItemInput,
@@ -38,6 +39,7 @@ import type {
   Staff,
   StaffInput,
 } from "../types";
+import { DEMO } from "../demo";
 import { httpAdapter } from "./http-adapter";
 import { mockAdapter } from "./mock-adapter";
 
@@ -111,6 +113,4 @@ export interface PosApi {
 
 export type { CategoryId };
 
-export const API_MODE = process.env.NEXT_PUBLIC_API_MODE === "http" ? "http" : "mock";
-
-export const api: PosApi = API_MODE === "http" ? httpAdapter : mockAdapter;
+export const api: PosApi = DEMO ? mockAdapter : httpAdapter;

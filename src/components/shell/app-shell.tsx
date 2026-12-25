@@ -30,6 +30,7 @@ import { cn } from "@/lib/cn";
 import { ease, spring } from "@/lib/motion";
 import { ChangePasswordDialog } from "@/components/auth/change-password-dialog";
 import { hasSession, onSessionExpired } from "@/lib/auth-token";
+import { DEMO } from "@/lib/demo";
 import { useMounted } from "@/lib/hooks";
 import { statusOf, useLogout, useMe, useOrders, useSettings } from "@/lib/queries";
 import { NewOrderProvider, useNewOrder } from "./new-order";
@@ -153,6 +154,15 @@ function SignedInShell({ children }: { children: ReactNode }) {
               <span className="mt-1 text-[11px] font-medium text-ink-3">Point of sale</span>
             </span>
           </Link>
+          {DEMO && (
+            <Link
+              href="/settings#demo"
+              title="You are looking at demo data. Open Settings to turn it off."
+              className="press -ml-2 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent-text lg:-ml-4"
+            >
+              Demo
+            </Link>
+          )}
 
           <nav aria-label="Main" className="hidden flex-1 justify-center lg:flex">
             <ul className="flex items-center gap-0.5 rounded-full border border-line bg-surface-2/70 p-1">

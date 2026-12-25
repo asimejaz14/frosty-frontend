@@ -1,5 +1,7 @@
 "use client";
 
+import { DEMO } from "./demo";
+
 /**
  * Where the signed-in session lives on this device.
  * "Keep me signed in" keeps it in localStorage; otherwise it lives in
@@ -8,7 +10,9 @@
  * The backend issues a short-lived access token (`token`) and a rotating
  * refresh token. The mock adapter issues only the access token.
  */
-const KEY = "frosty-pos-token";
+const DEMO_KEY = "frosty-pos-demo-token";
+/** The demo has its own sign-in, so switching it on never touches the real one. */
+const KEY = DEMO ? DEMO_KEY : "frosty-pos-token";
 const EXPIRED_EVENT = "frosty:session-expired";
 
 export interface StoredSession {
@@ -62,6 +66,11 @@ export function setToken(s: StoredSession, remember: boolean) {
   clearToken();
   const [local, session] = stores();
   (remember ? local : session)?.setItem(KEY, JSON.stringify(s));
+}
+
+/** Signs the demo in from outside it, just before the page reloads into demo mode. */
+export function saveDemoSession(s: StoredSession) {
+  window.localStorage.setItem(DEMO_KEY, JSON.stringify(s));
 }
 
 /** Saves a refreshed session in the same storage the current one is in. */

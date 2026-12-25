@@ -80,10 +80,10 @@ export const mockAdapter: PosApi = {
     closing: (d) => call(() => server.reports.closing(d)),
   },
   exports: {
-    // Designed PDF and Excel files are built by the backend; dummy data has no server.
-    file: () =>
-      Promise.reject(
-        new Error("Exports are made by the server. Connect the app to the backend (NEXT_PUBLIC_API_MODE=http) to download them."),
-      ),
+    // The real files are designed by the backend; the demo builds simpler ones in the browser.
+    file: async (report, format, params) => {
+      const { buildDemoExport } = await import("../mock/exports");
+      return buildDemoExport(await call(() => server.exportSource(report, params)), report, format, params);
+    },
   },
 };
