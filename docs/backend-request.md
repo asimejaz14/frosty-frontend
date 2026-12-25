@@ -1,9 +1,14 @@
 # Backend requests
 
-**For:** backend team · **Updated:** 20 December 2026
+**For:** backend team · **Updated:** 25 December 2026
 
 | # | Change | Status |
 | --- | --- | --- |
+| 10 | Total amount spent per customer | **Open**, below |
+| 6 | Service charge on orders, editable while running | Implemented (`API_DOCS.md` §10) |
+| 7 | Table areas in settings | Implemented (`API_DOCS.md` §7) |
+| 8 | Delete a menu item | Implemented (`API_DOCS.md` §8) |
+| 9 | No duplicate menu items | Implemented (`API_DOCS.md` §8) |
 | 5 | PDF exports: KPI cards of uneven height, Shisha card missing, table text misaligned | Implemented (`API_DOCS.md` §13) |
 | 4 | Fix the seeded menu sections: most are a dish description, not a section | Implemented (migration `0007_fix_menu_sections.sql`) |
 | 3 | Dashboard hourly chart: revenue by the hour it was **paid**, plus `paidOrders` per hour | Implemented (`API_DOCS.md` §12) |
@@ -11,6 +16,138 @@
 | 2 | `DashboardData.popular.shisha`: every shisha by its flavors | Implemented (`API_DOCS.md` §12) |
 
 The earlier requests (`backend-change-request.md`, shisha priced by type, and `backend-change-request-order-details.md`, order customer/table and discard) are implemented too. Thank you.
+
+---
+
+## 10. Total spent per customer (open)
+
+The Customers page has a "Total spent" column.
+
+```ts
+interface Customer {
+  // ...as today
+  totalSpent: number;  // whole rupees, >= 0; 0 for a customer with no completed order
+}
+```
+
+- The sum of `total` (service charge included) over the customer's **completed and paid** orders, all time: the same orders as `visits`. Running and cancelled orders don't count.
+- Return it wherever a `Customer` is returned: `GET`, `POST` and `PATCH /customers`, and `customers.frequent` in `GET /reports/range`, which builds its own object in `app/routers/reports.py`.
+- `visits` is a cached column raised at checkout (`UPDATE customers SET visits = visits + 1` in `app/routers/orders.py`). A `total_spent` column can be raised in the same statement by the order's total. Use `bigint`.
+- **Migration:** fill it for existing customers from their completed, paid orders.
+- **Export:** add a "Total spent" column to `GET /exports/customers`, after the all-time visits.
+
+Until this ships the column shows a dash on the live system.
+
+---
+
+## 6. Service charge on orders (implemented)
+
+Every order gets a service charge, based on its subtotal (items only):
+
+| Subtotal | Charge |
+| --- | --- |
+| 0, or no items | 0 |
+| 1 to 4,999 | Rs 100 |
+| 5,000 to 9,999 | Rs 200 |
+| 10,000 and above | Rs 300 |
+
+Staff can change or remove it on a **running** order, like an item price.
+
+**`Order` gets two fields, and `total` changes meaning:**
+
+```ts
+subtotal: number;              // items only, as today
+serviceCharge: number;         // whole rupees, >= 0
+serviceChargeEdited: boolean;  // true once staff set it; false while it follows the table above
+total: number;                 // subtotal + serviceCharge
+```
+
+**`PATCH /orders/:id` accepts `serviceCharge`:**
+
+```json
+{ "serviceCharge": 150 }
+{ "serviceCharge": 0 }
+{ "serviceCharge": null }
+```
+
+- A number sets it (`0` removes it) and sets `serviceChargeEdited: true`. From then on it stays the same when items change.
+- `null` goes back to the table above and sets `serviceChargeEdited: false`.
+- Left out: no change. The customer and table rules only apply when those fields are sent.
+- Returns **200** `Order`. Not running: **409** `ORDER_CLOSED`, as today. Negative or not a whole number: **422** `Service charge must be a whole number, 0 or more`.
+
+**Everywhere else:**
+
+- Recalculate the charge whenever the subtotal changes and it isn't edited. The recalculation in `app/routers/orders.py` (`SET subtotal = s.total, total = s.total`) is the place.
+- Checkout uses the new `total`: the "short" check, `payments[].amount` and the audit amount.
+- Audit event `order.service_charge_changed` when the amount changes through `PATCH`: `prev` and `next` are the amounts (`"200"` to `"0"`). Automatic changes don't need an event.
+- Reports: `revenue`, `cash`, `online`, `series`, `hourly` and `averageOrderValue` include it, because it is money collected. Item sales don't.
+- Add `serviceCharges: number` to `Totals`: the sum over completed, paid orders. Without it, item sales no longer add up to revenue.
+- Exports: show service charges in the `summary` and `closing` KPIs, and as a column in `orders`.
+- **Migration:** existing completed and cancelled orders get `serviceCharge: 0` and keep their totals. Existing running orders get the usual charge.
+
+---
+
+## 7. Table areas in settings (implemented)
+
+Tables are grouped by area, and staff can edit the areas and tables in Settings.
+
+```ts
+interface TableArea { id: string; name: string; tables: string[] }
+// Settings gets:
+tableAreas: TableArea[];
+```
+
+- `GET /settings` returns it. `PATCH /settings` accepts `tableAreas` and replaces the whole list, keeping the order of areas and tables as sent.
+- `id` is made by the frontend. Store it as is (string, up to 40 characters, unique in the list).
+- Trim names and collapse inner spaces. Rules, all **422**:
+  - at least one area, and every area has a name (up to 40 characters)
+  - area names are unique, ignoring case
+  - a table name is used once **within its area**, ignoring case. Every area can have a table 1
+  - area name + space + table name is at most 20 characters (the limit of `tableNumber`)
+  - an area may have no tables
+- Writes `settings.updated`, with `prev` and `next` like `"Main Hall: 14 tables, Inside: 12 tables, Outside: 6 tables"`.
+- **Orders store the area with the table:** the app sends `tableNumber: "Inside 5"`, because "5" alone could be in any area. The field, its limit and its validation don't change. Renaming an area doesn't change existing orders.
+- **Labels:** the backend writes `Table {tableNumber}` in audit details (`_who` in `app/routers/orders.py`) and exports (`_order_label` in `app/exports/builders.py`), which would read "Table Inside 5". Add "Table " only when the value is a plain number (`^\d\S*$`): `"5"` gives `Table 5`, `"Inside 5"` gives `Inside 5`.
+- **Search:** `GET /orders?search=` should find `"Inside 5"` with `inside 5`, `table 5` and `t5`.
+- `tableNumber` on orders stays free text and is **not** checked against this list. Staff can still type another table, and removing a table doesn't affect orders that use it.
+
+**Starting value (migration):**
+
+| `id` | `name` | `tables` |
+| --- | --- | --- |
+| `main` | Main Hall | `"1"` to `"14"` |
+| `inside` | Inside | `"1"` to `"12"` |
+| `outside` | Outside | `"1"` to `"6"` |
+
+---
+
+## 8. Delete a menu item (implemented)
+
+`DELETE /menu/items/:id`, for food, drinks and shisha flavors. No body. Returns **204**.
+
+- `order_items.menu_item_id` references `menu_items`, so this needs a soft delete (for example `deleted_at`), not a row delete.
+- A deleted item is gone from `GET /menu/items`. `PATCH`, `DELETE` and adding it to an order all give **404** `Menu item not found`.
+- For shisha, a deleted flavor in `flavorIds` gives the existing **422** `Choose at least one valid flavor`.
+- Past orders, running orders that already have it, and reports don't change. Lines on running orders can still have their quantity and price edited.
+- Writes `menu.deleted` (`entity: "menu_item"`, `entityLabel`: the item name).
+- Its name can be used again (see request 9).
+- The seed migration uses `ON CONFLICT DO NOTHING` on fixed ids, so a soft-deleted seeded item won't come back.
+
+---
+
+## 9. No duplicate menu items (implemented)
+
+`POST` and `PATCH /menu/items` should refuse a name that is already used.
+
+- Compare names trimmed, with inner spaces collapsed, ignoring case.
+- Food and drinks: unique within the category.
+- Shisha flavors: unique within the type. "Mint" can be both Normal and Premium, but not Normal twice.
+- Ignore deleted items. Unavailable items count.
+- On `PATCH`, check only when `name`, `categoryId` or `shishaTier` changes, and leave out the item itself.
+- **409**, code `MENU_ITEM_EXISTS`, with `fields.name`. Messages: `"Club Sandwich" is already on the menu`, and for flavors `"Mint" is already a Normal flavor`.
+- A unique index on (`category_id`, `shisha_tier`, normalised name) where not deleted also covers two tills adding the same item at once. `shisha_tier` is null for food and drinks, so use `coalesce(shisha_tier, '')`. The 189 seeded items have no duplicates, but check for items added since then before creating the index.
+
+The app already checks this against the menu it has loaded. The server check covers changes made at the same time on another device.
 
 ---
 

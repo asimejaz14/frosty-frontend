@@ -55,7 +55,7 @@ export function OrderSearch({ open, onOpenChange }: { open: boolean; onOpenChang
           <EmptyState
             icon={<MagnifyingGlass />}
             title={deferred ? "No orders match" : "No running orders"}
-            body={deferred ? "Try an order number like 1042, a name, or a table number." : "Start one with the New order button."}
+            body={deferred ? "Try an order number like 1042, a name, or a table like Inside 5." : "Start one with the New order button."}
             className="py-8"
           />
         ) : (

@@ -2,6 +2,8 @@
  * Deterministic demo data. Generated relative to "now" so the dashboard
  * always has a live business day, history for reports, and running orders.
  */
+import { tableLabel } from "../format";
+import { DEFAULT_TABLE_AREAS, orderTable } from "../tables";
 import {
   addDays,
   businessDayBounds,
@@ -45,7 +47,9 @@ export interface MockDb {
   failedLogins: Record<string, { count: number; lockedUntil?: string }>;
 }
 
-export const DB_VERSION = 7;
+const seedTables = DEFAULT_TABLE_AREAS.flatMap((a) => a.tables.map((t) => orderTable(a, t)));
+
+export const DB_VERSION = 9;
 
 /** Shisha is priced by type. Flavors listed in PREMIUM are Premium; the rest Normal. */
 const TIER_PRICES: Record<ShishaTierId, number> = { normal: 2000, premium: 2400 };
@@ -246,7 +250,7 @@ export function createSeed(now = new Date()): MockDb {
       const eligible = customers.filter((c) => c.createdAt <= created);
       const r = rand();
       const customer = r < 0.62 && eligible.length ? weighted(eligible, (c) => c.weight) : undefined;
-      const table = !customer || rand() < 0.7 ? String(1 + Math.floor(rand() * 22)) : undefined;
+      const table = !customer || rand() < 0.7 ? pick(seedTables) : undefined;
 
       const order: Order = {
         id: id("ord"),
@@ -268,7 +272,7 @@ export function createSeed(now = new Date()): MockDb {
       log({
         type: "order.created", entity: "order", entityId: order.id, entityLabel: `#${order.number}`,
         actorId: actor.id, at: created,
-        details: [order.customerName, order.tableNumber && `Table ${order.tableNumber}`].filter(Boolean).join(", "),
+        details: [order.customerName, order.tableNumber && tableLabel(order.tableNumber)].filter(Boolean).join(", "),
       });
 
       let t = createdMs + 60_000;
@@ -392,7 +396,7 @@ export function createSeed(now = new Date()): MockDb {
 
   return {
     version: DB_VERSION,
-    settings: { businessName: "Frosty Terrace", timezone: "Asia/Karachi", dayStartHour: 4, currency: "PKR" },
+    settings: { businessName: "Frosty Terrace", timezone: "Asia/Karachi", dayStartHour: 4, currency: "PKR", tableAreas: structuredClone(DEFAULT_TABLE_AREAS) },
     staff: STAFF,
     categories,
     menu,

@@ -1,15 +1,18 @@
 "use client";
 
-import { PencilSimple, ShoppingBagOpen, Trash } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, PencilSimple, Plus, Printer, ShoppingBagOpen, Trash } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AnimatedNumber, EmptyState, Money } from "@/components/ui/data";
 import { Stepper } from "@/components/ui/form";
+import { SwipeRow } from "@/components/ui/swipe-row";
 import { cn } from "@/lib/cn";
 import { formatNumber, formatTime } from "@/lib/format";
-import { listItem, spring } from "@/lib/motion";
+import { usualServiceCharge } from "@/lib/mock/rules";
+import { collapse, listItem, spring } from "@/lib/motion";
 import { useOrderAction, useShishaTiers } from "@/lib/queries";
+import { printItemsAgain } from "@/lib/print";
 import type { Order, OrderItem } from "@/lib/types";
 import { useOnChange } from "@/lib/hooks";
 
@@ -29,7 +32,7 @@ export function TicketLines({ order }: { order: Order }) {
     <ul className="flex flex-col">
       <AnimatePresence initial={false}>
         {order.items.map((line) => (
-          <motion.li key={line.id} layout="position" transition={spring.layout} {...listItem} className="border-b border-line/70 last:border-0">
+          <motion.li key={line.id} layout="position" transition={spring.layout} {...listItem} exit={collapse} className="border-b border-line/70 last:border-0">
             <Line order={order} line={line} editable={editable} />
           </motion.li>
         ))}
@@ -57,6 +60,7 @@ function Line({ order, line, editable }: { order: Order; line: OrderItem; editab
               onClick: () =>
                 action.mutate({
                   type: "add",
+                  restored: true,
                   input:
                     line.kind === "shisha"
                       ? { kind: "shisha", flavorIds: line.flavors!.map((f) => f.flavorId), quantity: line.quantity, unitPrice: line.unitPrice }
@@ -68,7 +72,29 @@ function Line({ order, line, editable }: { order: Order; line: OrderItem; editab
     );
   }
 
+  const printAgain = (
+    <button
+      type="button"
+      onClick={() => printItemsAgain(order, [line])}
+      aria-label={`Print ${line.name} again`}
+      title="Print this item again"
+      className="press flex size-8 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink"
+    >
+      <Printer className="size-4" />
+    </button>
+  );
+
   return (
+    <SwipeRow
+      actions={
+        editable
+          ? [
+              { label: "Print", icon: <Printer weight="bold" />, onAction: () => printItemsAgain(order, [line]) },
+              { label: "Remove", icon: <Trash weight="bold" />, tone: "danger", onAction: remove },
+            ]
+          : []
+      }
+    >
     <div className="group flex flex-col gap-2.5 py-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -100,6 +126,7 @@ function Line({ order, line, editable }: { order: Order; line: OrderItem; editab
         />
         {editable ? (
           <div className="flex items-center gap-1">
+            {printAgain}
             <button
               type="button"
               onClick={remove}
@@ -112,10 +139,14 @@ function Line({ order, line, editable }: { order: Order; line: OrderItem; editab
             <Stepper size="sm" value={line.quantity} onChange={(q) => action.mutate({ type: "qty", lineId: line.id, quantity: q })} />
           </div>
         ) : (
-          <span className="tabular text-sm text-ink-2">Qty {line.quantity}</span>
+          <span className="flex items-center gap-1">
+            {order.status === "completed" && printAgain}
+            <span className="tabular text-sm text-ink-2">Qty {line.quantity}</span>
+          </span>
         )}
       </div>
     </div>
+    </SwipeRow>
   );
 }
 
@@ -191,6 +222,108 @@ function PriceEditor({
   );
 }
 
+/**
+ * The service charge row. While the order is running, staff can change it,
+ * remove it, or go back to the usual amount for the bill.
+ */
+function ServiceCharge({ order }: { order: Order }) {
+  const action = useOrderAction(order.id);
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  // Older backends have no service charge.
+  if (order.serviceCharge === undefined || order.serviceCharge === null) return null;
+  const charge = order.serviceCharge;
+  // An empty order has nothing to charge for, but an amount staff set stays in the total.
+  if (!order.items.length && !charge) return null;
+  const editable = order.status === "running";
+  if (!editable && !charge) return null;
+  const usual = usualServiceCharge(order.subtotal);
+  const save = (amount: number | null) => action.mutate({ type: "serviceCharge", amount });
+  const open = () => {
+    setText(String(charge || usual));
+    setEditing(true);
+  };
+  const commit = () => {
+    setEditing(false);
+    if (text !== "" && Number(text) !== charge) save(Number(text));
+  };
+  const iconButton = "press flex size-8 items-center justify-center rounded-full text-ink-3 transition-colors disabled:opacity-40";
+
+  return (
+    <div className="flex min-h-8 items-center justify-between gap-2 text-ink-2">
+      <span className="flex items-center gap-1">
+        Service charge
+        {editable && order.serviceChargeEdited && charge !== usual && (
+          <button
+            type="button"
+            disabled={action.isPending}
+            onClick={() => save(null)}
+            title={`Go back to the usual Rs ${formatNumber(usual)}`}
+            aria-label={`Go back to the usual service charge, Rs ${formatNumber(usual)}`}
+            className={cn(iconButton, "hover:bg-surface-3 hover:text-ink")}
+          >
+            <ArrowCounterClockwise weight="bold" className="size-3.5" />
+          </button>
+        )}
+      </span>
+      {editing ? (
+        <span className="relative">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-medium text-ink-3">Rs</span>
+          <input
+            autoFocus
+            inputMode="numeric"
+            aria-label="Service charge"
+            value={text}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setText(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commit();
+              if (e.key === "Escape") setEditing(false);
+            }}
+            className="tabular h-8 w-28 rounded-full border border-accent bg-surface pl-8 pr-3 text-sm font-semibold shadow-[0_0_0_4px_var(--accent-soft)] outline-none"
+          />
+        </span>
+      ) : !editable ? (
+        <Money value={charge} />
+      ) : charge ? (
+        <span className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={action.isPending}
+            onClick={() => save(0)}
+            title="Remove the service charge"
+            aria-label="Remove the service charge"
+            className={cn(iconButton, "hover:bg-danger-soft hover:text-danger")}
+          >
+            <Trash className="size-4" />
+          </button>
+          <button
+            type="button"
+            disabled={action.isPending}
+            onClick={open}
+            title="Change the service charge"
+            aria-label={`Change the service charge, now Rs ${formatNumber(charge)}`}
+            className="press flex h-8 items-center gap-2 rounded-full border border-line px-3 text-sm transition-colors hover:border-line-strong hover:bg-surface-2"
+          >
+            <span className={cn("tabular font-medium", order.serviceChargeEdited && charge !== usual && "text-accent-text")}>Rs {formatNumber(charge)}</span>
+            <PencilSimple weight="bold" className="size-3.5 text-ink-3" />
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          disabled={action.isPending}
+          onClick={open}
+          className="press flex h-8 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3 text-[13px] font-medium transition-colors hover:text-ink"
+        >
+          <Plus weight="bold" className="size-3" /> Add
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function TicketTotals({ order, className }: { order: Order; className?: string }) {
   const qty = order.items.reduce((s, i) => s + i.quantity, 0);
   const base = order.items.reduce((s, i) => s + i.basePrice * i.quantity, 0);
@@ -209,6 +342,7 @@ export function TicketTotals({ order, className }: { order: Order; className?: s
           </span>
         </div>
       )}
+      <ServiceCharge order={order} />
       <div className="mt-2 flex items-baseline justify-between border-t border-line pt-3">
         <span className="font-medium">Total</span>
         <span className="tabular text-[28px] font-semibold leading-none tracking-[-0.03em]">

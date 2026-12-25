@@ -34,6 +34,19 @@ export const listItem = {
 };
 
 /**
+ * Exit for a removed row: it fades while its space closes, so the rows below
+ * glide up instead of jumping. The row's padding goes too.
+ */
+export const collapse = {
+  opacity: 0,
+  height: 0,
+  paddingTop: 0,
+  paddingBottom: 0,
+  overflow: "hidden",
+  transition: { duration: 0.3, ease: ease.drawer, opacity: { duration: 0.16 } },
+};
+
+/**
  * Rows that rise in one after another, quickly: 30 ms apart, with the delay
  * capped so even a long list is fully in within about half a second. Rows
  * mounted later (search results, a new order) rise in the same way.

@@ -1,11 +1,12 @@
 "use client";
 
 import { ArrowRight, Snowflake, WarningCircle } from "@phosphor-icons/react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, useSpring } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/components/ui/date";
+import { DecodeText } from "@/components/ui/effects";
 import { Field, Input, Switch } from "@/components/ui/form";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { API_MODE } from "@/lib/api";
@@ -75,7 +76,7 @@ export function LoginView() {
             <span className="flex size-9 items-center justify-center rounded-[11px] bg-ink text-bg">
               <Snowflake weight="bold" className="size-[18px]" />
             </span>
-            <span className="text-[15px] font-semibold tracking-[-0.02em]">Frosty Terrace</span>
+            <span className="text-[15px] font-semibold tracking-[-0.02em]"><DecodeText text="Frosty Terrace" /></span>
           </span>
           <ThemeToggle />
         </div>
@@ -210,19 +211,35 @@ export function LoginView() {
 function BrandPanel() {
   const now = useNow(15_000);
   const mounted = useMounted();
+  // The glow leans toward the pointer, a little behind it.
+  const x = useSpring(0, { stiffness: 60, damping: 18 });
+  const y = useSpring(0, { stiffness: 60, damping: 18 });
+  const reduce = useReducedMotion();
   return (
-    <aside className="sticky top-3 m-3 hidden h-[calc(100dvh-24px)] overflow-hidden rounded-[28px] bg-inverse p-10 text-inverse-ink lg:flex lg:flex-col">
-      <div
+    <aside
+      onPointerMove={(e) => {
+        if (reduce) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        x.set((e.clientX - r.right) * 0.18);
+        y.set((e.clientY - r.bottom) * 0.18);
+      }}
+      onPointerLeave={() => {
+        x.set(0);
+        y.set(0);
+      }}
+      className="sticky top-3 m-3 hidden h-[calc(100dvh-24px)] overflow-hidden rounded-[28px] bg-inverse p-10 text-inverse-ink lg:flex lg:flex-col"
+    >
+      <motion.div
         aria-hidden
         className="pointer-events-none absolute -bottom-40 -right-32 size-[520px] rounded-full opacity-60 blur-3xl"
-        style={{ background: "radial-gradient(circle, color-mix(in oklab, var(--accent) 55%, transparent), transparent 65%)" }}
+        style={{ x, y, background: "radial-gradient(circle, color-mix(in oklab, var(--accent) 55%, transparent), transparent 65%)" }}
       />
       <div className="relative flex items-center gap-3">
         <span className="flex size-11 items-center justify-center rounded-[13px] bg-inverse-ink text-inverse">
           <Snowflake weight="bold" className="size-[22px]" />
         </span>
         <span className="leading-none">
-          <span className="block text-[17px] font-semibold tracking-[-0.02em]">Frosty Terrace</span>
+          <span className="block text-[17px] font-semibold tracking-[-0.02em]"><DecodeText text="Frosty Terrace" /></span>
           <span className="mt-1.5 block text-[12px] text-inverse-ink-2">Point of sale</span>
         </span>
       </div>

@@ -57,6 +57,8 @@ export interface Customer {
 export interface CustomerWithStats extends Customer {
   /** Completed orders associated with this customer. */
   visits: number;
+  /** Paid by this customer over all completed orders, service charges included. Older backends leave it out. */
+  totalSpent?: number;
   lastVisitAt?: string;
 }
 
@@ -116,7 +118,15 @@ export interface Order {
   businessDate: string;
   items: OrderItem[];
   payments: Payment[];
+  /** Items only. */
   subtotal: number;
+  /**
+   * Added to the bill. Follows the order's subtotal until staff change or
+   * remove it (`serviceChargeEdited`). Older backends leave both out.
+   */
+  serviceCharge?: number;
+  serviceChargeEdited?: boolean;
+  /** subtotal + serviceCharge. */
   total: number;
   createdAt: string;
   updatedAt: string;
@@ -137,10 +147,12 @@ export type AuditEventType =
   | "order.cancelled"
   | "order.updated"
   | "order.discarded"
+  | "order.service_charge_changed"
   | "customer.created"
   | "customer.updated"
   | "menu.created"
   | "menu.updated"
+  | "menu.deleted"
   | "settings.updated"
   | "auth.signed_in"
   | "auth.signed_out"
@@ -211,12 +223,22 @@ export interface StaffInput {
   active?: boolean;
 }
 
+/** A part of the restaurant and its tables, in the order staff see them. */
+export interface TableArea {
+  id: string;
+  name: string;
+  /** Table numbers or names, each used once in the area. Orders store "Inside 5". */
+  tables: string[];
+}
+
 export interface Settings {
   businessName: string;
   timezone: string;
   /** Hour (0-23) at which a business day starts. */
   dayStartHour: number;
   currency: "PKR";
+  /** Older backends leave it out; the app then uses DEFAULT_TABLE_AREAS. */
+  tableAreas?: TableArea[];
 }
 
 /* ---------- Query / input shapes ---------- */
@@ -347,6 +369,8 @@ export interface DaySeriesPoint {
 
 export interface Totals {
   revenue: number;
+  /** The part of `revenue` that is service charges, not items. Older backends leave it out. */
+  serviceCharges?: number;
   cash: number;
   online: number;
   orders: number;

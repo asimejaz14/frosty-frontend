@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react";
 import { ThemeProvider, useTheme } from "next-themes";
 import { useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "sonner";
+import { DrawnCheck } from "@/components/ui/effects";
 import { registerThemeSetter } from "@/lib/theme-switch";
 
 function ThemedToaster() {
@@ -14,6 +15,9 @@ function ThemedToaster() {
       position="bottom-right"
       theme={resolvedTheme === "dark" ? "dark" : "light"}
       offset={20}
+      gap={10}
+      visibleToasts={4}
+      icons={{ success: <DrawnCheck delay={120} className="size-[18px] text-success" /> }}
       mobileOffset={{ bottom: 88 }}
       toastOptions={{
         classNames: {

@@ -1,22 +1,22 @@
 "use client";
 
-import { ForkKnife, PencilSimple, Plus } from "@phosphor-icons/react";
+import { ForkKnife, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button, IconButton } from "@/components/ui/button";
 import { EmptyState, Money, Panel, Skeleton } from "@/components/ui/data";
 import { Field, Input, SearchInput, Segmented, Switch } from "@/components/ui/form";
-import { HelpTip, Sheet } from "@/components/ui/overlay";
+import { Dialog, HelpTip, Sheet } from "@/components/ui/overlay";
 import { SectionChips } from "@/components/ui/section-chips";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/cn";
 import { formatDateTime, formatNumber } from "@/lib/format";
-import { rowIn } from "@/lib/motion";
+import { collapse, rowIn } from "@/lib/motion";
 import { groupBySection, OTHER_SECTION, sameSection, sectionOf } from "@/lib/menu-sections";
-import { useMenu, useSaveMenuItem, useSaveShishaTier, useShishaTiers, useToggleAvailability } from "@/lib/queries";
+import { useDeleteMenuItem, useMenu, useSaveMenuItem, useSaveShishaTier, useShishaTiers, useToggleAvailability } from "@/lib/queries";
 import type { CategoryId, MenuItem, MenuItemInput, ShishaTier, ShishaTierId } from "@/lib/types";
-import { MAX_FLAVORS } from "@/lib/mock/rules";
+import { duplicateMessage, findDuplicate, MAX_FLAVORS } from "@/lib/mock/rules";
 import { useOnChange } from "@/lib/hooks";
 
 const CATS: { value: CategoryId; label: string; short: string }[] = [
@@ -31,6 +31,8 @@ export function MenuView() {
   const [cat, setCat] = useState<CategoryId>("shisha");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<MenuItem | "new" | null>(null);
+  const [deleting, setDeleting] = useState<MenuItem | null>(null);
+  const [deletedId, setDeletedId] = useState<string | null>(null);
   const [section, setSection] = useState<string | null>(null);
   const q = useDeferredValue(search.trim().toLowerCase());
 
@@ -96,7 +98,7 @@ export function MenuView() {
           />
         ) : (
           <>
-            <div className="hidden grid-cols-[minmax(0,1fr)_140px_150px_170px_56px] items-center border-b border-line px-6 py-3 text-xs font-medium text-ink-3 md:grid">
+            <div className="hidden grid-cols-[minmax(0,1fr)_120px_150px_140px_76px] items-center border-b border-line px-6 py-3 text-xs font-medium text-ink-3 md:grid">
               <span>Item</span>
               <span className="text-right">{cat === "shisha" && !q ? "Type" : "Price"}</span>
               <span className="flex items-center gap-1.5 pl-6">
@@ -117,14 +119,16 @@ export function MenuView() {
                   </h3>
                 )}
                 <ul>
-                  <AnimatePresence initial={false}>
+                  <AnimatePresence initial={false} custom={deletedId}>
                     {g.items.map((m, i) => (
                   <motion.li
                     key={m.id}
                     layout="position"
                     {...rowIn(starts[gi]! + i)}
-                    exit={{ opacity: 0, transition: { duration: 0.12 } }}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-line/70 px-4 py-3.5 last:border-0 sm:px-6 md:grid-cols-[minmax(0,1fr)_140px_150px_170px_56px]"
+                    // A deleted row closes up; rows filtered out just fade.
+                    variants={{ gone: (id: string | null) => (id === m.id ? collapse : { opacity: 0, transition: { duration: 0.12 } }) }}
+                    exit="gone"
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-line/70 px-4 py-3.5 last:border-0 sm:px-6 md:grid-cols-[minmax(0,1fr)_120px_150px_140px_76px]"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       {m.imageUrl ? (
@@ -161,9 +165,14 @@ export function MenuView() {
                       <span className={cn("text-[13px]", m.available ? "text-ink-2" : "text-ink-3")}>{m.available ? "Available" : "Unavailable"}</span>
                     </label>
                     <span className="hidden text-[13px] text-ink-3 md:block">{formatDateTime(m.updatedAt)}</span>
-                    <IconButton label={`Edit ${m.name}`} size="sm" onClick={() => setEditing(m)} className="justify-self-end">
-                      <PencilSimple />
-                    </IconButton>
+                    <span className="flex items-center gap-1 justify-self-end">
+                      <IconButton label={`Edit ${m.name}`} size="sm" onClick={() => setEditing(m)}>
+                        <PencilSimple />
+                      </IconButton>
+                      <IconButton label={`Delete ${m.name}`} size="sm" onClick={() => setDeleting(m)} className="hover:bg-danger-soft hover:text-danger">
+                        <Trash />
+                      </IconButton>
+                    </span>
                   </motion.li>
                     ))}
                   </AnimatePresence>
@@ -186,7 +195,51 @@ export function MenuView() {
         defaultSection={cat !== "shisha" && activeSection !== OTHER_SECTION ? activeSection : null}
         onOpenChange={(o) => !o && setEditing(null)}
       />
+      <DeleteDialog item={deleting} onDeleted={setDeletedId} onClose={() => setDeleting(null)} />
     </div>
+  );
+}
+
+function DeleteDialog({ item, onDeleted, onClose }: { item: MenuItem | null; onDeleted: (id: string) => void; onClose: () => void }) {
+  const remove = useDeleteMenuItem();
+  // Kept while the dialog closes, so the name doesn't vanish mid-animation.
+  const [shown, setShown] = useState(item);
+  useOnChange(item, (i) => i && setShown(i));
+  const flavor = shown?.categoryId === "shisha";
+  return (
+    <Dialog
+      open={!!item}
+      onOpenChange={(o) => !o && onClose()}
+      size="sm"
+      title={`Delete ${shown?.name ?? "item"}?`}
+      description={`This takes the ${flavor ? "flavor" : "item"} off the menu for good. Past orders and reports keep it. If it has only run out, mark it unavailable instead.`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Keep {flavor ? "flavor" : "item"}
+          </Button>
+          <Button
+            variant="danger"
+            icon={<Trash weight="bold" />}
+            loading={remove.isPending}
+            onClick={() =>
+              item &&
+              remove.mutate(item.id, {
+                onSuccess: () => {
+                  onDeleted(item.id);
+                  onClose();
+                  toast.success(`${item.name} deleted from the menu`);
+                },
+              })
+            }
+          >
+            Delete
+          </Button>
+        </>
+      }
+    >
+      {null}
+    </Dialog>
   );
 }
 
@@ -226,13 +279,20 @@ function MenuItemSheet({
   const knownSections = groupBySection((menu.data ?? []).filter((m) => m.categoryId === form.categoryId))
     .map((g) => g.name)
     .filter((n) => n !== OTHER_SECTION);
-  const nameErr = touched && !form.name.trim() ? "Name is required" : null;
+  // Checked for new items and when the name, category or type changes, so other edits always save.
+  const renamed =
+    !item ||
+    form.categoryId !== item.categoryId ||
+    form.name.trim().toLowerCase() !== item.name.toLowerCase() ||
+    (isShisha && (form.shishaTier ?? "normal") !== (item.shishaTier ?? "normal"));
+  const duplicate = renamed && !save.isPending ? findDuplicate(menu.data ?? [], form, item?.id) : undefined;
+  const nameErr = touched && !form.name.trim() ? "Name is required" : duplicate && open ? duplicateMessage(duplicate) : null;
   const priceErr = touched && !isShisha && !(Number(priceText) > 0) ? "Enter a price above zero" : null;
   const urlErr = form.imageUrl && !/^https?:\/\//.test(form.imageUrl) ? "Use a full http(s) image link" : null;
 
   function submit() {
     setTouched(true);
-    if (!form.name.trim() || (!isShisha && !(Number(priceText) > 0)) || urlErr) return;
+    if (!form.name.trim() || duplicate || (!isShisha && !(Number(priceText) > 0)) || urlErr) return;
     // An emptied field is sent as null when editing, so the server clears it.
     const empty = item ? null : undefined;
     save.mutate(

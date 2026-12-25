@@ -148,7 +148,7 @@ function SignedInShell({ children }: { children: ReactNode }) {
             <span className="flex size-9 items-center justify-center rounded-[11px] bg-ink text-bg">
               <Snowflake weight="bold" className="size-[18px]" />
             </span>
-            <span className="flex flex-col leading-none lg:hidden xl:flex">
+            <span className="flex flex-col whitespace-nowrap leading-none lg:hidden xl:flex">
               <span className="text-[15px] font-semibold tracking-[-0.02em]">Frosty Terrace</span>
               <span className="mt-1 text-[11px] font-medium text-ink-3">Point of sale</span>
             </span>
@@ -164,7 +164,7 @@ function SignedInShell({ children }: { children: ReactNode }) {
                       href={n.href}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "relative flex h-8 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors duration-200",
+                        "relative flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors duration-200",
                         active ? "text-bg" : "text-ink-2 hover:text-ink",
                       )}
                     >
@@ -194,13 +194,13 @@ function SignedInShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="press hidden h-10 items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-sm text-ink-3 transition-colors hover:border-line-strong hover:text-ink xl:flex"
+              className="press hidden h-10 items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-sm text-ink-3 transition-colors whitespace-nowrap hover:border-line-strong hover:text-ink min-[1400px]:flex"
             >
               <MagnifyingGlass weight="bold" className="size-4" />
               <span className="pr-4">Find order</span>
               <Kbd>Ctrl K</Kbd>
             </button>
-            <IconButton label="Find order" className="xl:hidden" onClick={() => setSearchOpen(true)}>
+            <IconButton label="Find order" className="min-[1400px]:hidden" onClick={() => setSearchOpen(true)}>
               <MagnifyingGlass weight="bold" />
             </IconButton>
             <ThemeToggle />
@@ -269,11 +269,11 @@ function UserMenu() {
         <DM.Trigger asChild>
           <button
             type="button"
-            className="press ml-1 flex items-center gap-2 rounded-full p-0.5 pr-0.5 transition-colors hover:bg-surface-3/70 xl:pr-3"
+            className="press ml-1 flex items-center gap-2 rounded-full p-0.5 pr-0.5 transition-colors hover:bg-surface-3/70 min-[1400px]:pr-3"
             aria-label={`Signed in as ${me.data.name}. Account menu`}
           >
             <Avatar name={me.data.name} size={36} />
-            <span className="hidden text-left leading-tight xl:block">
+            <span className="hidden whitespace-nowrap text-left leading-tight min-[1400px]:block">
               <span className="block text-[13px] font-semibold">{me.data.name}</span>
               <span className="block text-[11px] text-ink-3">On shift</span>
             </span>

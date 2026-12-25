@@ -67,6 +67,8 @@ export interface PosApi {
     list(): Promise<MenuItem[]>;
     create(input: MenuItemInput): Promise<MenuItem>;
     update(id: string, patch: Partial<MenuItemInput>): Promise<MenuItem>;
+    /** Take an item off the menu for good. Past orders keep it. */
+    remove(id: string): Promise<void>;
     /** Shisha types (Normal, Premium) and the price of one shisha of each. */
     shishaTiers(): Promise<ShishaTier[]>;
     updateShishaTier(id: ShishaTierId, patch: { name?: string; price?: number }): Promise<ShishaTier>;
@@ -87,6 +89,8 @@ export interface PosApi {
     addItem(orderId: string, input: AddItemInput): Promise<Order>;
     setQuantity(orderId: string, lineId: string, quantity: number): Promise<Order>;
     setPrice(orderId: string, lineId: string, unitPrice: number): Promise<Order>;
+    /** Change the service charge of a running order: 0 removes it, null goes back to the usual one. */
+    setServiceCharge(orderId: string, amount: number | null): Promise<Order>;
     removeItem(orderId: string, lineId: string, reason?: string): Promise<Order>;
     checkout(orderId: string, input: CheckoutInput): Promise<Order>;
     cancel(orderId: string, reason?: string): Promise<Order>;

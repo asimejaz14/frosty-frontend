@@ -20,12 +20,12 @@ import { Change, describe, EVENT_META, EventIcon } from "./event-row";
 
 type Group = "all" | "orders" | "items" | "payments" | "customers" | "access" | "system";
 const GROUPS: Record<Exclude<Group, "all">, AuditEventType[]> = {
-  orders: ["order.created", "order.updated", "order.completed", "order.cancelled", "order.discarded"],
+  orders: ["order.created", "order.updated", "order.service_charge_changed", "order.completed", "order.cancelled", "order.discarded"],
   items: ["item.added", "item.quantity_changed", "item.removed", "item.price_changed"],
   payments: ["payment.recorded"],
   customers: ["customer.created", "customer.updated"],
   access: ["auth.signed_in", "auth.signed_out", "auth.password_changed", "staff.created", "staff.updated", "staff.password_reset"],
-  system: ["menu.created", "menu.updated", "settings.updated"],
+  system: ["menu.created", "menu.updated", "menu.deleted", "settings.updated"],
 };
 
 export function AuditView() {

@@ -71,6 +71,8 @@
   --shadow-md: 0 1px 2px hsl(var(--shadow-color) / 0.05), 0 6px 16px -4px hsl(var(--shadow-color) / 0.12);
   --shadow-lg: 0 2px 4px hsl(var(--shadow-color) / 0.05), 0 12px 32px -8px hsl(var(--shadow-color) / 0.2),
     0 32px 64px -24px hsl(var(--shadow-color) / 0.22);
+  /* Cards: a soft lift in light mode, a faint lit top edge in dark mode */
+  --shadow-card: 0 1px 2px hsl(var(--shadow-color) / 0.04), 0 8px 24px -16px hsl(var(--shadow-color) / 0.18);
 }
 
 .dark {
@@ -118,6 +120,7 @@
   --shadow-md: 0 1px 2px hsl(var(--shadow-color) / 0.4), 0 8px 20px -6px hsl(var(--shadow-color) / 0.6);
   --shadow-lg: 0 2px 4px hsl(var(--shadow-color) / 0.4), 0 16px 40px -10px hsl(var(--shadow-color) / 0.7),
     0 40px 80px -30px hsl(var(--shadow-color) / 0.7);
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.045), 0 12px 28px -20px hsl(var(--shadow-color) / 0.9);
 }
 
 /* Exposes the palette as Tailwind classes (bg-*, text-*, border-*, fill-*). */
@@ -153,4 +156,5 @@
   --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
+  --shadow-card: var(--shadow-card);
 }

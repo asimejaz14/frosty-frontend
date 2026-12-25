@@ -145,7 +145,7 @@ function ItemGrid({ items, onAdd, inTicket, offset = 0 }: { items: MenuItem[]; o
                 {m.available && (
                   <Plus
                     weight="bold"
-                    className="size-4 text-ink-3 opacity-0 transition-all duration-200 group-hover:opacity-100 group-hover:text-ink"
+                    className="size-4 text-ink-3 opacity-0 transition-[color,opacity] duration-200 group-hover:opacity-100 group-hover:text-ink"
                   />
                 )}
               </span>

@@ -127,8 +127,9 @@ export function RevenueSection({
               <h2 className="text-sm font-medium text-ink-2">Revenue, {formatRange(range.from, range.to)}</h2>
               <p className="mt-2 text-[44px] font-light leading-none tracking-[-0.04em]">
                 <span className="mr-1.5 align-top text-lg font-normal text-ink-3">Rs</span>
-                <AnimatedNumber value={t.revenue} />
+                <AnimatedNumber value={t.revenue} rollIn />
               </p>
+              {!!t.serviceCharges && <p className="mt-2 text-xs text-ink-3">Includes Rs {formatNumber(t.serviceCharges)} in service charges</p>}
             </div>
             <div className="flex flex-col items-end gap-2">
               <Change now={t.revenue} before={p?.revenue} />
@@ -189,7 +190,7 @@ export function RevenueSection({
             <span className="text-[13px] text-ink-2">{m.label}</span>
             <span className="text-[28px] font-light leading-none tracking-[-0.03em]">
               {m.money ? <span className="mr-1 text-sm text-ink-3">Rs</span> : null}
-              <AnimatedNumber value={m.value} />
+              <AnimatedNumber value={m.value} rollIn />
             </span>
             {m.prev !== undefined ? <Change now={m.value} before={m.prev} invert={m.invert} /> : <span className="text-xs text-ink-3">{m.hint ?? ""}</span>}
           </div>

@@ -87,9 +87,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
 export const IconButton = forwardRef<
   HTMLButtonElement,
-  ButtonHTMLAttributes<HTMLButtonElement> & { label: string; size?: "sm" | "md" | "lg"; tone?: "default" | "solid" }
+  ButtonHTMLAttributes<HTMLButtonElement> & { label: string; size?: "sm" | "md" | "lg" | "xl"; tone?: "default" | "solid" }
 >(function IconButton({ label, size = "md", tone = "default", className, children, ...rest }, ref) {
-  const s = size === "sm" ? "size-8" : size === "lg" ? "size-11" : "size-10";
+  const s = size === "sm" ? "size-8" : size === "lg" ? "size-11" : size === "xl" ? "size-14" : "size-10";
   return (
     <button
       ref={ref}

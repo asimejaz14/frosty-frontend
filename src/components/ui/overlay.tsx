@@ -3,7 +3,7 @@
 import * as RD from "@radix-ui/react-dialog";
 import * as RP from "@radix-ui/react-popover";
 import { Question, X } from "@phosphor-icons/react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { ease } from "@/lib/motion";
@@ -45,6 +45,7 @@ export function Dialog({
 }) {
   const mobile = useMediaQuery("(max-width: 639px)");
   const reduce = useReducedMotion();
+  const drag = useDragControls();
   const w = size === "sm" ? "sm:max-w-[420px]" : size === "lg" ? "sm:max-w-[640px]" : "sm:max-w-[520px]";
 
   const panel = mobile
@@ -71,14 +72,30 @@ export function Dialog({
               <RD.Content asChild forceMount aria-describedby={description ? undefined : undefined}>
                 <motion.div
                   {...panel}
+                  // On phones the sheet follows a drag from its top and closes on a pull or a flick down.
+                  drag={mobile ? "y" : false}
+                  dragControls={drag}
+                  dragListener={false}
+                  dragConstraints={{ top: 0, bottom: 0 }}
+                  dragElastic={{ top: 0.04, bottom: 1 }}
+                  onDragEnd={(_, info) => {
+                    if (info.offset.y > 120 || info.velocity.y > 500) onOpenChange(false);
+                  }}
                   className={cn(
                     "pointer-events-auto relative flex max-h-[92dvh] w-full flex-col overflow-hidden bg-surface shadow-lg outline-none",
                     "rounded-t-[24px] border-t border-line sm:rounded-[var(--radius-card)] sm:border",
                     w,
                   )}
                 >
-                  {mobile && <div aria-hidden className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-line-strong" />}
-                  <div className="flex items-start justify-between gap-4 px-6 pb-1 pt-5">
+                  {mobile && (
+                    <div aria-hidden onPointerDown={(e) => drag.start(e)} className="-mb-3 shrink-0 touch-none pb-3 pt-2.5">
+                      <div className="mx-auto h-1 w-10 rounded-full bg-line-strong" />
+                    </div>
+                  )}
+                  <div
+                    onPointerDown={mobile ? (e) => drag.start(e) : undefined}
+                    className={cn("flex items-start justify-between gap-4 px-6 pb-1 pt-5", mobile && "touch-none")}
+                  >
                     <div className="min-w-0">
                       <RD.Title className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{title}</RD.Title>
                       {description ? (

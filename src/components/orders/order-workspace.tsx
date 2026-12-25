@@ -1,13 +1,14 @@
 "use client";
 
-import { ArrowLeft, CaretUp, PencilSimple, CheckCircle, Clock, Prohibit, Receipt, Wallet } from "@phosphor-icons/react";
+import { ArrowLeft, CaretUp, PencilSimple, Clock, Printer, Prohibit, Receipt, Wallet } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Change, describe, EVENT_META, EventIcon } from "@/components/audit/event-row";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { EmptyState, Money, Panel, Skeleton, StatusBadge } from "@/components/ui/data";
 import { useNow } from "@/components/ui/date";
+import { DrawnCheck } from "@/components/ui/effects";
 import { Segmented } from "@/components/ui/form";
 import { Dialog, HelpTip } from "@/components/ui/overlay";
 import { getClock } from "@/lib/business-day";
@@ -22,7 +23,8 @@ import {
   formatTime,
 } from "@/lib/format";
 import { ease, fadeUp, staggerParent } from "@/lib/motion";
-import { useAudit, useOrder, useOrderAction } from "@/lib/queries";
+import { useAudit, useOrder, useOrderAction, usePrintReceipt } from "@/lib/queries";
+import { printItemsAgain } from "@/lib/print";
 import type { Order } from "@/lib/types";
 import { CancelDialog } from "./cancel-dialog";
 import { CheckoutDialog } from "./checkout-dialog";
@@ -223,7 +225,7 @@ function TicketBody({ order, onCheckout, framed }: { order: Order; onCheckout: (
         />
         <span className="flex items-center gap-1 text-xs text-ink-3">Tap a price <PencilSimple weight="bold" className="size-3" /> to change it</span>
       </div>
-      <div className={cn("scroll-thin min-h-[160px] flex-1 overflow-y-auto", framed ? "px-5" : "mt-2")}>
+      <div className={cn("scroll-thin min-h-[160px] flex-1 overflow-y-auto", framed ? "px-5" : "-mx-2 mt-2 px-2")}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={tab}
@@ -239,16 +241,21 @@ function TicketBody({ order, onCheckout, framed }: { order: Order; onCheckout: (
       </div>
       <div className={cn("border-t border-line bg-surface-2/50", framed ? "px-5 pb-5 pt-4" : "-mx-6 mt-2 px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4")}>
         <TicketTotals order={order} />
-        <Button
-          variant="accent"
-          size="xl"
-          className="mt-4 w-full"
-          disabled={!order.items.length}
-          onClick={onCheckout}
-          icon={<Wallet weight="bold" />}
-        >
-          Take payment
-        </Button>
+        <div className="mt-4 flex items-center gap-2">
+          <Button
+            variant="accent"
+            size="xl"
+            className="min-w-0 flex-1"
+            disabled={!order.items.length}
+            onClick={onCheckout}
+            icon={<Wallet weight="bold" />}
+          >
+            Take payment
+          </Button>
+          <IconButton size="xl" tone="solid" label="Print all items again" disabled={!order.items.length} onClick={() => printItemsAgain(order)}>
+            <Printer />
+          </IconButton>
+        </div>
       </div>
     </>
   );
@@ -257,11 +264,12 @@ function TicketBody({ order, onCheckout, framed }: { order: Order; onCheckout: (
 function ClosedSummary({ order }: { order: Order }) {
   const pay = order.payments[0];
   const completed = order.status === "completed";
+  const print = usePrintReceipt();
   return (
     <Panel className="overflow-hidden">
       <div
         className={cn(
-          "flex items-center gap-4 border-b border-line px-5 py-5 sm:px-6",
+          "flex flex-wrap items-center gap-4 border-b border-line px-5 py-5 sm:px-6",
           completed ? "bg-success-soft" : "bg-surface-2",
         )}
       >
@@ -271,9 +279,9 @@ function ClosedSummary({ order }: { order: Order }) {
           transition={{ type: "spring", duration: 0.5, bounce: 0.3, delay: 0.1 }}
           className={cn("flex size-11 items-center justify-center rounded-full", completed ? "bg-success text-white" : "bg-surface-3 text-ink-2")}
         >
-          {completed ? <CheckCircle weight="fill" className="size-6" /> : <Prohibit weight="bold" className="size-5" />}
+          {completed ? <DrawnCheck delay={260} className="size-6" /> : <Prohibit weight="bold" className="size-5" />}
         </motion.span>
-        <div>
+        <div className="min-w-0 flex-1 basis-48">
           <p className="text-[15px] font-semibold">
             {completed ? `Paid in ${pay?.method === "cash" ? "cash" : "online"}, Rs ${formatNumber(pay?.amount ?? order.total)}` : "Cancelled, no payment taken"}
           </p>
@@ -283,6 +291,16 @@ function ClosedSummary({ order }: { order: Order }) {
               : `${formatFullDateTime(order.cancelledAt!)}${order.cancellationReason ? `. ${order.cancellationReason}` : ""}`}
           </p>
         </div>
+        {completed && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" icon={<Printer weight="bold" />} onClick={() => printItemsAgain(order)}>
+              Print items
+            </Button>
+            <Button variant="secondary" icon={<Printer weight="bold" />} onClick={() => void print(order)}>
+              Print receipt
+            </Button>
+          </div>
+        )}
       </div>
       <div className="px-5 pt-2 sm:px-6">
         <TicketLines order={order} />

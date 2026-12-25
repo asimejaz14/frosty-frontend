@@ -2,17 +2,17 @@
 
 import { PencilSimple, Plus, UsersThree } from "@phosphor-icons/react";
 import { motion } from "motion/react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { Button, IconButton } from "@/components/ui/button";
-import { AnimatedNumber, Avatar, EmptyState, Panel, Skeleton } from "@/components/ui/data";
+import { AnimatedNumber, Avatar, EmptyState, Money, Panel, Skeleton } from "@/components/ui/data";
 import { useToday } from "@/components/ui/date";
 import { Field, Input, SearchInput, Segmented } from "@/components/ui/form";
 import { Sheet } from "@/components/ui/overlay";
 import { PageHeader } from "@/components/ui/page-header";
 import { businessDateOf } from "@/lib/business-day";
 import { cn } from "@/lib/cn";
-import { formatBusinessDateShort, formatDateTime } from "@/lib/format";
+import { formatBusinessDateShort, formatDateTime, formatNumber } from "@/lib/format";
 import { fadeUp, rowIn, staggerParent } from "@/lib/motion";
 import { useCustomers, useSaveCustomer } from "@/lib/queries";
 import type { CustomerWithStats } from "@/lib/types";
@@ -20,6 +20,8 @@ import { useOnChange } from "@/lib/hooks";
 
 type Sort = "visits" | "recent" | "name";
 const PAGE = 40;
+/** Shared by the header and every row, so the columns always line up. "Customer since" needs a wide screen. */
+const COLS = "md:grid-cols-[minmax(0,1fr)_64px_120px_170px_40px] md:gap-x-6 lg:grid-cols-[minmax(0,1fr)_80px_140px_180px_130px_40px]";
 
 export function CustomersView() {
   const [search, setSearch] = useState("");
@@ -38,7 +40,7 @@ export function CustomersView() {
       total: list.length,
       newThisMonth: month ? list.filter((c) => businessDateOf(c.createdAt).startsWith(month)).length : 0,
       repeat: list.filter((c) => c.visits >= 2).length,
-      top: list[0],
+      top: list.filter((c) => c.visits > 0).slice(0, 5),
     };
   }, [all.data, today]);
 
@@ -57,7 +59,7 @@ export function CustomersView() {
         actions={<Button variant="primary" icon={<Plus weight="bold" />} onClick={() => setEditing("new")}>Add customer</Button>}
       />
 
-      <motion.div variants={staggerParent(0.05)} initial="hidden" animate="show" className="grid grid-cols-2 overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface lg:grid-cols-4">
+      <motion.div variants={staggerParent(0.05)} initial="hidden" animate="show" className="grid grid-cols-2 overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-card lg:grid-cols-4">
         {[
           { label: "Registered customers", value: stats.total },
           { label: "New this month", value: stats.newThisMonth },
@@ -65,22 +67,12 @@ export function CustomersView() {
         ].map((s, i) => (
           <motion.div key={s.label} variants={fadeUp} className={cn("border-line p-5 sm:p-6", i < 2 && "border-r", i < 2 && "border-b lg:border-b-0", i === 2 && "border-b lg:border-b-0 lg:border-r")}>
             <p className="text-sm text-ink-2">{s.label}</p>
-            {all.isPending ? <Skeleton className="mt-3 h-9 w-16" /> : <p className="mt-2 text-[36px] font-light leading-none tracking-[-0.04em]"><AnimatedNumber value={s.value} /></p>}
+            {all.isPending ? <Skeleton className="mt-3 h-9 w-16" /> : <p className="mt-2 text-[36px] font-light leading-none tracking-[-0.04em]"><AnimatedNumber value={s.value} rollIn /></p>}
           </motion.div>
         ))}
         <motion.div variants={fadeUp} className="p-5 sm:p-6">
           <p className="text-sm text-ink-2">Most frequent</p>
-          {stats.top ? (
-            <div className="mt-2 flex items-center gap-3">
-              <Avatar name={stats.top.name} size={38} />
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{stats.top.name}</p>
-                <p className="text-xs text-ink-3">{stats.top.visits} completed visits</p>
-              </div>
-            </div>
-          ) : (
-            <Skeleton className="mt-3 h-9 w-40" />
-          )}
+          {all.isPending ? <Skeleton className="mt-3 h-9 w-40" /> : <TopCustomers list={stats.top} onOpen={setEditing} />}
         </motion.div>
       </motion.div>
 
@@ -111,11 +103,12 @@ export function CustomersView() {
           />
         ) : (
           <>
-            <div className="hidden grid-cols-[minmax(0,1fr)_120px_200px_160px_56px] border-b border-line px-6 py-3 text-xs font-medium text-ink-3 md:grid">
+            <div className={cn("hidden border-b border-line px-6 py-3 text-xs font-medium text-ink-3 md:grid", COLS)}>
               <span>Customer</span>
               <span className="text-right">Visits</span>
-              <span className="pl-8">Last visit</span>
-              <span>Customer since</span>
+              <span className="text-right">Total spent</span>
+              <span>Last visit</span>
+              <span className="hidden lg:block">Customer since</span>
               <span />
             </div>
             <ul>
@@ -123,7 +116,7 @@ export function CustomersView() {
                 <motion.li
                   key={c.id}
                   {...rowIn(i)}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 border-b border-line/70 px-4 py-3 last:border-0 sm:px-6 md:grid-cols-[minmax(0,1fr)_120px_200px_160px_56px]"
+                  className={cn("grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 border-b border-line/70 px-4 py-3 last:border-0 sm:px-6", COLS)}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <Avatar name={c.name} size={36} />
@@ -134,9 +127,13 @@ export function CustomersView() {
                   <p className="text-right">
                     <span className="tabular text-[15px] font-semibold">{c.visits}</span>
                     <span className="ml-1 text-xs text-ink-3 md:hidden">visits</span>
+                    {c.totalSpent != null && <span className="block text-xs text-ink-3 md:hidden"><Money value={c.totalSpent} /></span>}
                   </p>
-                  <p className="hidden pl-8 text-sm text-ink-2 md:block">{c.lastVisitAt ? formatDateTime(c.lastVisitAt) : <span className="text-ink-3">No completed visit</span>}</p>
-                  <p className="hidden text-sm text-ink-3 md:block">{formatBusinessDateShort(businessDateOf(c.createdAt))}</p>
+                  <p className="hidden text-right text-sm font-medium md:block">
+                    {c.totalSpent != null ? <Money value={c.totalSpent} /> : <span className="text-ink-3">—</span>}
+                  </p>
+                  <p className="hidden text-sm text-ink-2 md:block">{c.lastVisitAt ? formatDateTime(c.lastVisitAt) : <span className="text-ink-3">No completed visit</span>}</p>
+                  <p className="hidden text-sm text-ink-3 lg:block">{formatBusinessDateShort(businessDateOf(c.createdAt))}</p>
                   <IconButton label={`Edit ${c.name}`} size="sm" onClick={() => setEditing(c)} className="justify-self-end">
                     <PencilSimple />
                   </IconButton>
@@ -154,6 +151,38 @@ export function CustomersView() {
       </Panel>
 
       <CustomerSheet customer={editing === "new" ? null : editing} open={editing !== null} onOpenChange={(o) => !o && setEditing(null)} />
+    </div>
+  );
+}
+
+/** The five most frequent customers. Pointing at one names them; clicking opens them. */
+function TopCustomers({ list, onOpen }: { list: CustomerWithStats[]; onOpen: (c: CustomerWithStats) => void }) {
+  const [active, setActive] = useState(0);
+  const shown = list[active] ?? list[0];
+  if (!shown) return <p className="mt-2 text-sm text-ink-3">No completed visits yet</p>;
+  return (
+    <div className="mt-2">
+      <div className="avatar-fan flex w-fit gap-1" onPointerLeave={() => setActive(0)}>
+        {list.map((c, i) => (
+          <button
+            key={c.id}
+            type="button"
+            aria-label={`${c.name}, ${c.visits} completed visits`}
+            onPointerEnter={() => setActive(i)}
+            onFocus={() => setActive(i)}
+            onBlur={() => setActive(0)}
+            onClick={() => onOpen(c)}
+            style={{ "--i": i, zIndex: list.length - i } as CSSProperties}
+            className="relative rounded-full bg-surface ring-2 ring-surface"
+          >
+            <Avatar name={c.name} size={34} />
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 truncate text-sm font-semibold">
+        {shown.name}
+        <span className="ml-1.5 text-xs font-normal text-ink-3">{shown.visits} visits</span>
+      </p>
     </div>
   );
 }
@@ -208,9 +237,10 @@ function CustomerSheet({ customer, open, onOpenChange }: { customer: CustomerWit
           <Input id="c-name" autoFocus value={name} aria-invalid={!!err} onChange={(e) => setName(e.target.value)} placeholder="e.g. Hira Malik" />
         </Field>
         {customer && (
-          <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-[16px] border border-line bg-line">
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[16px] border border-line bg-line">
             {[
               ["Completed visits", String(customer.visits)],
+              ["Total spent", customer.totalSpent != null ? `Rs ${formatNumber(customer.totalSpent)}` : "—"],
               ["Last visit", customer.lastVisitAt ? formatDateTime(customer.lastVisitAt) : "—"],
               ["Customer since", formatBusinessDateShort(businessDateOf(customer.createdAt))],
             ].map(([k, v]) => (

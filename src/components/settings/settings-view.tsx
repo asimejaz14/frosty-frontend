@@ -1,20 +1,23 @@
 "use client";
 
-import { Desktop, Moon, Sun } from "@phosphor-icons/react";
+import { Desktop, Moon, Printer, Sun } from "@phosphor-icons/react";
 import { useTheme } from "next-themes";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/data";
-import { Field, Input, Segmented } from "@/components/ui/form";
+import { Field, Input, Segmented, Switch } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page-header";
 import { businessDateOf } from "@/lib/business-day";
 import { cn } from "@/lib/cn";
 import { businessDayWindow, clockLabel, formatBusinessDate } from "@/lib/format";
+import { printHtml, setPrintPrefs, usePrintPrefs } from "@/lib/print";
 import { useSettings, useUpdateSettings } from "@/lib/queries";
+import { testSlipHtml } from "@/lib/receipt";
 import { switchTheme } from "@/lib/theme-switch";
 import { AccountSection, StaffSection } from "./staff-section";
 import { useMounted } from "@/lib/hooks";
+import { TablesSection } from "./tables-section";
 
 function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
@@ -25,6 +28,34 @@ function Section({ title, description, children }: { title: string; description:
       </div>
       <div className="min-w-0">{children}</div>
     </section>
+  );
+}
+
+function PrintingSection({ business }: { business: string }) {
+  const prefs = usePrintPrefs();
+  const rows = [
+    ["items", "Print a slip when items are added", "Lists only the new items. Items added within a second or two share one slip."],
+    ["receipt", "Print the receipt when an order is completed", "Every item, the total and the payment. Completed orders can be printed again from their page."],
+  ] as const;
+  return (
+    <div className="flex max-w-xl flex-col gap-5">
+      <ul className="divide-y divide-line rounded-[16px] border border-line">
+        {rows.map(([key, label, hint]) => (
+          <li key={key} className="flex items-center justify-between gap-4 p-4">
+            <div>
+              <p className="text-sm font-medium">{label}</p>
+              <p className="mt-0.5 text-[13px] text-ink-2">{hint}</p>
+            </div>
+            <Switch checked={prefs[key]} onChange={(v) => setPrintPrefs({ [key]: v })} label={label} />
+          </li>
+        ))}
+      </ul>
+      <div>
+        <Button variant="secondary" icon={<Printer weight="bold" />} onClick={() => void printHtml(testSlipHtml(business))}>
+          Print a test
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -123,6 +154,10 @@ export function SettingsView() {
           )}
         </Section>
 
+        <Section title="Tables" description="The areas and tables staff choose from on an order. Each area has its own numbers, and orders show both, like Inside 5.">
+          {settings.data ? <TablesSection saved={settings.data.tableAreas} /> : <Skeleton className="h-64" />}
+        </Section>
+
         <Section title="Appearance" description="Light suits daytime service; dark is easier on the eyes on the terrace at night.">
           {mounted ? (
             <div
@@ -148,6 +183,10 @@ export function SettingsView() {
           ) : (
             <Skeleton className="h-10 w-80" />
           )}
+        </Section>
+
+        <Section title="Receipt printing" description="For this device only. Switch it on at the till that has the receipt printer, and leave it off on phones.">
+          <PrintingSection business={settings.data?.businessName ?? "Frosty Terrace"} />
         </Section>
 
         <Section title="Your account" description="You are signed in as this person. Sign out from the account menu before handing over the till.">

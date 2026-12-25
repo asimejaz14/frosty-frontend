@@ -12,6 +12,9 @@ import { toast } from "sonner";
 import { api } from "./api";
 import { clearToken, hasSession, setToken } from "./auth-token";
 import { setClock } from "./business-day";
+import { lineLabel } from "./format";
+import { flushItemSlip, getPrintPrefs, printHtml, queueItemSlip } from "./print";
+import { orderReceiptHtml } from "./receipt";
 import type {
   AddItemInput,
   AuditQuery,
@@ -53,10 +56,38 @@ export const onError = (e: unknown) => {
   if (statusOf(e) !== 401) toast.error(errorMessage(e));
 };
 
+/** Not found, or a name already used: the menu on screen is out of date. */
+const isMenuStale = (e: unknown) => [404, 409].includes(statusOf(e) ?? 0);
+
 /** Everything derived from orders goes stale when an order changes. */
 function invalidateOrderData(qc: QueryClient) {
   for (const key of ["orders", "dashboard", "report", "closing", "audit", "customers"])
     qc.invalidateQueries({ queryKey: [key] });
+}
+
+/* ---------- receipts ---------- */
+
+const businessName = (qc: QueryClient) => qc.getQueryData<Settings>(qk.settings)?.businessName || "Frosty Terrace";
+
+/** The line an add went to: same item or flavors, at the price it was added at. */
+function addedLine(o: Order, input: AddItemInput) {
+  const flavors = input.kind === "shisha" ? [...new Set(input.flavorIds)].sort().join() : null;
+  return o.items.findLast(
+    (i) =>
+      i.unitPrice === (input.unitPrice ?? i.basePrice) &&
+      (input.kind === "menu" ? i.menuItemId === input.menuItemId : (i.flavors ?? []).map((f) => f.flavorId).sort().join() === flavors),
+  );
+}
+
+function printAdded(qc: QueryClient, o: Order, input: AddItemInput) {
+  const line = addedLine(o, input);
+  if (line) queueItemSlip(o, { name: lineLabel(line), quantity: input.quantity });
+}
+
+/** Prints a completed order's receipt (also used to print it again). */
+export function usePrintReceipt() {
+  const qc = useQueryClient();
+  return (o: Order) => printHtml(orderReceiptHtml(businessName(qc), o));
 }
 
 /* ---------- auth & staff ---------- */
@@ -200,7 +231,27 @@ export function useSaveMenuItem() {
       qc.invalidateQueries({ queryKey: qk.menu });
       qc.invalidateQueries({ queryKey: ["audit"] });
     },
-    onError,
+    onError: (e) => {
+      // Another till may have added or deleted it: show the menu as it is now.
+      if (isMenuStale(e)) qc.invalidateQueries({ queryKey: qk.menu });
+      onError(e);
+    },
+  });
+}
+
+export function useDeleteMenuItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.menu.remove(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.menu });
+      qc.invalidateQueries({ queryKey: ["audit"] });
+    },
+    onError: (e) => {
+      // Another till may have added or deleted it: show the menu as it is now.
+      if (isMenuStale(e)) qc.invalidateQueries({ queryKey: qk.menu });
+      onError(e);
+    },
   });
 }
 
@@ -285,7 +336,10 @@ export function useStartOrder() {
         throw Object.assign(e instanceof Error ? e : new Error(String(e)), { orderId: created.id });
       }
     },
-    onSuccess: (o) => qc.setQueryData(qk.order(o.id), o),
+    onSuccess: (o, { item }) => {
+      qc.setQueryData(qk.order(o.id), o);
+      printAdded(qc, o, item);
+    },
     onSettled: () => invalidateOrderData(qc),
     onError,
   });
@@ -307,10 +361,13 @@ export function useDiscardOrder(orderId: string) {
 
 type OrderAction =
   | { type: "details"; input: OrderDetailsInput }
-  | { type: "add"; input: AddItemInput }
+  /** `restored`: undoing a removal, so the items were printed already. */
+  | { type: "add"; input: AddItemInput; restored?: boolean }
   | { type: "qty"; lineId: string; quantity: number }
   | { type: "price"; lineId: string; unitPrice: number }
   | { type: "remove"; lineId: string }
+  /** 0 removes the charge; null goes back to the usual one. */
+  | { type: "serviceCharge"; amount: number | null }
   | { type: "checkout"; input: CheckoutInput }
   | { type: "cancel"; reason?: string };
 
@@ -330,17 +387,34 @@ export function useOrderAction(orderId: string) {
           return api.orders.setPrice(orderId, a.lineId, a.unitPrice);
         case "remove":
           return api.orders.removeItem(orderId, a.lineId);
+        case "serviceCharge":
+          return api.orders.setServiceCharge(orderId, a.amount);
         case "checkout":
           return api.orders.checkout(orderId, a.input);
         case "cancel":
           return api.orders.cancel(orderId, a.reason);
       }
     },
-    onSuccess: (o) => {
+    onSuccess: (o, a) => {
+      if (a.type === "add" && !a.restored) printAdded(qc, o, a.input);
+      if (a.type === "qty" || a.type === "remove") {
+        // Compared with the order as this screen last showed it.
+        const before = qc.getQueryData<Order>(qk.order(o.id))?.items.find((i) => i.id === a.lineId);
+        const quantity = (a.type === "qty" ? Math.max(0, a.quantity) : 0) - (before?.quantity ?? 0);
+        if (before && quantity) queueItemSlip(o, { name: lineLabel(before), quantity });
+      }
+      if (a.type === "checkout") {
+        flushItemSlip(o.id);
+        if (getPrintPrefs().receipt) void printHtml(orderReceiptHtml(businessName(qc), o));
+      }
       qc.setQueryData(qk.order(o.id), o);
       invalidateOrderData(qc);
     },
-    onError,
+    onError: (e) => {
+      // Another till may have added or deleted it: show the menu as it is now.
+      if (isMenuStale(e)) qc.invalidateQueries({ queryKey: qk.menu });
+      onError(e);
+    },
   });
 }
 

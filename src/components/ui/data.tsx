@@ -1,33 +1,52 @@
 "use client";
 
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { useEffect, type ReactNode } from "react";
+import { motion } from "motion/react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/format";
 import type { OrderStatus, PaymentMethod, PaymentStatus } from "@/lib/types";
 
-/** Number that rolls to its new value; instant under reduced motion. */
+const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/**
+ * Number whose digits roll to the new value like an odometer; instant under
+ * reduced motion. `rollIn` also rolls it up from zero when it first appears,
+ * for headline figures.
+ */
 export function AnimatedNumber({
   value,
   format = formatNumber,
   className,
+  rollIn,
 }: {
   value: number;
   format?: (n: number) => string;
   className?: string;
+  rollIn?: boolean;
 }) {
-  const reduce = useReducedMotion();
-  const mv = useMotionValue(value);
-  const text = useTransform(mv, (v) => format(v));
-  useEffect(() => {
-    if (reduce) {
-      mv.set(value);
-      return;
-    }
-    const c = animate(mv, value, { duration: 0.7, ease: [0.23, 1, 0.32, 1] });
-    return () => c.stop();
-  }, [value, reduce, mv]);
-  return <motion.span className={cn("tabular", className)}>{text}</motion.span>;
+  const chars = [...format(value)];
+  return (
+    <span className={cn("tabular whitespace-nowrap", rollIn && "odo-in", className)}>
+      <span className="sr-only">{chars.join("")}</span>
+      <span aria-hidden className="select-none">
+        {chars.map((c, i) => {
+          // Keyed from the right, so the units stay the units when a digit is added.
+          const key = chars.length - i;
+          if (!/\d/.test(c)) return <span key={key}>{c}</span>;
+          return (
+            <span key={key} className="odo-digit">
+              <span>{c}</span>
+              <span className="odo-strip" style={{ "--d": c } as CSSProperties}>
+                {DIGITS.map((d) => (
+                  <span key={d}>{d}</span>
+                ))}
+              </span>
+            </span>
+          );
+        })}
+      </span>
+    </span>
+  );
 }
 
 /** Currency with a quiet "Rs" so the figure carries the weight. */
@@ -45,7 +64,7 @@ export function Money({
   return (
     <span className={cn("tabular whitespace-nowrap", className)}>
       <span className={cn("mr-[0.2em] text-[0.72em] font-medium opacity-55", prefixClassName)}>Rs</span>
-      {animated ? <AnimatedNumber value={value} /> : formatNumber(value)}
+      {animated ? <AnimatedNumber value={value} rollIn /> : formatNumber(value)}
     </span>
   );
 }
@@ -112,7 +131,7 @@ export function EmptyState({
   );
 }
 
-/** Section surface. Borders do the separating; elevation is reserved for overlays. */
+/** Section surface. Borders do the separating; the shadow is a faint edge light. Real elevation is for overlays. */
 export function Panel({
   children,
   className,
@@ -123,7 +142,7 @@ export function Panel({
   as?: "section" | "div" | "article";
 }) {
   return (
-    <As className={cn("rounded-[var(--radius-card)] border border-line bg-surface", className)}>{children}</As>
+    <As className={cn("rounded-[var(--radius-card)] border border-line bg-surface shadow-card", className)}>{children}</As>
   );
 }
 

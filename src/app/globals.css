@@ -122,7 +122,14 @@
   }
   /* Pressable feedback shared by buttons, tiles and chips. */
   .press {
-    transition: transform 160ms var(--ease-out);
+    /* Colors are listed too: this rule wins over Tailwind's transition classes. */
+    transition:
+      transform 160ms var(--ease-out),
+      background-color 200ms ease,
+      border-color 200ms ease,
+      color 200ms ease,
+      box-shadow 200ms ease,
+      opacity 200ms ease;
   }
   .press:active:not(:disabled) {
     transform: scale(0.97);
@@ -145,6 +152,110 @@
   background-size: 200% 100%;
   animation: skeleton-shimmer 1.4s var(--ease-in-out) infinite;
   border-radius: 8px;
+}
+
+/* Rolling digits (AnimatedNumber). Each digit is a 0-9 strip behind a window
+   one line tall; clip-path keeps the text baseline, which overflow would move. */
+.odo-digit {
+  position: relative;
+  display: inline-block;
+  clip-path: inset(0 -0.06em);
+}
+.odo-digit > :first-child {
+  visibility: hidden;
+}
+.odo-strip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translateY(calc(var(--d) * -10%));
+  transition: transform 520ms var(--ease-out);
+}
+.odo-strip > span {
+  display: block;
+}
+.odo-in .odo-strip {
+  transition-duration: 900ms;
+}
+@starting-style {
+  .odo-in .odo-strip {
+    transform: translateY(0);
+  }
+}
+
+/* A line that draws itself (DrawnCheck). */
+@keyframes draw-path {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.draw-path {
+  stroke-dasharray: 1;
+  animation: draw-path 320ms var(--ease-out) both;
+}
+
+/* Overlapping avatars that fan out on hover or keyboard focus. Touch screens
+   have no hover, so there they stay fanned out. */
+@media (hover: hover) {
+  .avatar-fan > * {
+    transform: translateX(calc(var(--i) * -12px));
+    transition: transform 320ms var(--ease-out);
+    transition-delay: calc(var(--i) * 15ms);
+  }
+  .avatar-fan:hover > *,
+  .avatar-fan:focus-within > * {
+    transform: none;
+  }
+}
+
+/* Cards side by side below the desktop width: swipe between them, and the one
+   leaving sinks back. Tied to the scroll position, so it follows the finger. */
+@media (width < 64rem) {
+  .depth-carousel {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    margin-inline: -1rem;
+    padding: 0 1rem 1rem;
+    scroll-padding-inline: 1rem;
+  }
+  .depth-carousel::-webkit-scrollbar {
+    display: none;
+  }
+  .depth-carousel > * {
+    flex: 0 0 calc(100% - 28px);
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  @supports (animation-timeline: view(inline)) {
+    @media (prefers-reduced-motion: no-preference) {
+      /* The card inside moves, not the snap point itself, so snapping stays exact. */
+      .depth-carousel > * {
+        view-timeline: --card inline;
+      }
+      .depth-carousel > * > * {
+        animation: carousel-depth linear both;
+        animation-timeline: --card;
+      }
+    }
+  }
+}
+@keyframes carousel-depth {
+  0%,
+  100% {
+    transform: scale(0.88);
+    opacity: 0.5;
+  }
+  44%,
+  56% {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
 @keyframes live-pulse {

@@ -1,20 +1,22 @@
 "use client";
 
-import { CaretRight, Receipt } from "@phosphor-icons/react";
+import { CaretRight, Printer, Receipt } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { EmptyState, Money, Panel, PaymentLabel, Skeleton, StatusBadge } from "@/components/ui/data";
 import { RangePicker, useRangeState } from "@/components/ui/date";
 import { ExportMenu } from "@/components/ui/export-menu";
 import { SearchInput, Segmented } from "@/components/ui/form";
+import { SwipeRow, type SwipeAction } from "@/components/ui/swipe-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/cn";
-import { formatBusinessDateShort, formatRange, formatTime, lineLabel, orderName } from "@/lib/format";
+import { formatBusinessDateShort, formatRange, formatTime, lineLabel, orderName, tableLabel } from "@/lib/format";
 import { ease, rowIn } from "@/lib/motion";
-import { useOrders } from "@/lib/queries";
+import { printItemsAgain } from "@/lib/print";
+import { useOrders, usePrintReceipt } from "@/lib/queries";
 import type { Order, OrderStatus, PaymentMethod } from "@/lib/types";
 
 type Tab = OrderStatus | "all";
@@ -58,6 +60,11 @@ export function OrdersView() {
   }, [ranged.data, running.data, method]);
 
   const rows = lists[tab];
+  const printReceipt = usePrintReceipt();
+  const print = (o: Order) => (o.status === "completed" ? void printReceipt(o) : printItemsAgain(o));
+  const canPrint = (o: Order) => o.status !== "cancelled" && o.items.length > 0;
+  const printActions = (o: Order): SwipeAction[] =>
+    canPrint(o) ? [{ label: "Print", icon: <Printer weight="bold" />, onAction: () => print(o) }] : [];
   const loading = tab === "running" ? running.isPending : ranged.isPending || !rangeValue;
 
   return (
@@ -128,10 +135,11 @@ export function OrdersView() {
 
       <p className="-mt-1 text-xs text-ink-3">
         {tab === "running"
-          ? "Showing every open ticket, whatever business date it started on."
+          ? "Showing every open ticket, whatever business date it started on"
           : rangeValue
             ? `Business dates ${formatRange(rangeValue.range.from, rangeValue.range.to)}`
             : " "}
+        {rows.some(canPrint) && <span className="hidden max-md:pointer-coarse:inline">. Swipe an order left to print it.</span>}
       </p>
 
       <Panel className="overflow-hidden">
@@ -157,6 +165,7 @@ export function OrdersView() {
                   <th className="px-3 py-3 font-medium">Status</th>
                   <th className="px-3 py-3 font-medium">Payment</th>
                   <th className="px-3 py-3 text-right font-medium">Total</th>
+                  <th className="w-10"><span className="sr-only">Print</span></th>
                   <th className="w-10 pr-4" aria-hidden />
                 </tr>
               </thead>
@@ -180,7 +189,7 @@ export function OrdersView() {
                       </td>
                       <td className="px-3 py-3.5">
                         <p className="text-sm font-medium">{orderName(o)}</p>
-                        <p className="text-xs text-ink-3">{!o.customerName ? "No customer name" : o.tableNumber ? `Table ${o.tableNumber}` : "No table"}</p>
+                        <p className="text-xs text-ink-3">{!o.customerName ? "No customer name" : o.tableNumber ? tableLabel(o.tableNumber) : "No table"}</p>
                       </td>
                       <td className="max-w-[320px] px-3 py-3.5">
                         <p className="truncate text-sm text-ink-2" title={itemSummary(o)}>{itemSummary(o)}</p>
@@ -190,8 +199,19 @@ export function OrdersView() {
                       <td className={cn("px-3 py-3.5 text-right text-sm font-semibold", o.status === "cancelled" && "text-ink-3 line-through decoration-ink-3/50")}>
                         <Money value={o.total} />
                       </td>
+                      <td onClick={(e) => e.stopPropagation()} className="cursor-default">
+                        {canPrint(o) && (
+                          <IconButton
+                            size="sm"
+                            label={o.status === "completed" ? `Print the receipt for #${o.number}` : `Print all items for #${o.number}`}
+                            onClick={() => print(o)}
+                          >
+                            <Printer />
+                          </IconButton>
+                        )}
+                      </td>
                       <td className="pr-4 text-ink-3">
-                        <CaretRight weight="bold" className="size-4 -translate-x-1 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100" />
+                        <CaretRight weight="bold" className="size-4 -translate-x-1 opacity-0 transition-[translate,opacity] duration-200 group-hover:translate-x-0 group-hover:opacity-100" />
                       </td>
                     </motion.tr>
                   ))}
@@ -203,7 +223,8 @@ export function OrdersView() {
             <ul className="divide-y divide-line md:hidden">
               {rows.slice(0, limit).map((o) => (
                 <li key={o.id}>
-                  <Link href={`/orders/${o.id}`} className="flex items-start gap-3 px-4 py-3.5 active:bg-surface-2">
+                  <SwipeRow actions={printActions(o)}>
+                  <Link href={`/orders/${o.id}`} draggable={false} className="flex items-start gap-3 px-4 py-3.5 active:bg-surface-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="tabular font-semibold">#{o.number}</span>
@@ -211,7 +232,7 @@ export function OrdersView() {
                       </div>
                       <p className="mt-1 truncate text-sm">
                         {orderName(o)}
-                        {o.customerName && o.tableNumber && <span className="text-ink-3">, Table {o.tableNumber}</span>}
+                        {o.customerName && o.tableNumber && <span className="text-ink-3">, {tableLabel(o.tableNumber)}</span>}
                       </p>
                       <p className="mt-0.5 truncate text-xs text-ink-3">{itemSummary(o)}</p>
                     </div>
@@ -220,6 +241,7 @@ export function OrdersView() {
                       <p className="tabular mt-1 text-xs text-ink-3">{formatTime(o.createdAt)}</p>
                     </div>
                   </Link>
+                  </SwipeRow>
                 </li>
               ))}
             </ul>

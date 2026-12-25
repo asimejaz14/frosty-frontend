@@ -7,14 +7,13 @@ import { Avatar } from "@/components/ui/data";
 import { Input, inputClass } from "@/components/ui/form";
 import { Popover } from "@/components/ui/overlay";
 import { cn } from "@/lib/cn";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, tableLabel } from "@/lib/format";
 import { useOnChange } from "@/lib/hooks";
-import { useCustomers, useOrders } from "@/lib/queries";
+import { useCustomers, useOrders, useSettings } from "@/lib/queries";
+import { DEFAULT_TABLE_AREAS, isListed, MAX_TABLE_NAME, orderTable } from "@/lib/tables";
 
 /** A customer picked from the list, or a new name to create. */
 export type Who = { kind: "existing"; id: string; name: string } | { kind: "new"; name: string };
-
-const TABLES = Array.from({ length: 22 }, (_, i) => String(i + 1));
 
 /**
  * Customer and table for an order, shown on the order page itself. Either one
@@ -83,7 +82,7 @@ export function OrderDetailsFields({
           <Chip
             icon={<Table className="size-[22px]" />}
             label="Table"
-            value={table ? `Table ${table}` : null}
+            value={table ? tableLabel(table) : null}
             empty="Add table"
             attention={attention}
             disabled={busy}
@@ -245,7 +244,9 @@ function CustomerSearch({ current, canClear, onPick }: { current: string | null;
 
 function TablePicker({ value, orderId, canClear, onPick }: { value: string | null; orderId?: string; canClear: boolean; onPick: (t: string | null) => void }) {
   const running = useOrders({ status: "running" });
-  const [other, setOther] = useState(value && !TABLES.includes(value) ? value : "");
+  const settings = useSettings();
+  const areas = settings.data?.tableAreas ?? DEFAULT_TABLE_AREAS;
+  const [other, setOther] = useState(value && !isListed(areas, value) ? value : "");
   const occupied = useMemo(() => {
     const m = new Map<string, number>();
     for (const o of running.data ?? []) if (o.tableNumber && o.id !== orderId) m.set(o.tableNumber, o.number);
@@ -254,33 +255,42 @@ function TablePicker({ value, orderId, canClear, onPick }: { value: string | nul
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-6 gap-1.5">
-        {TABLES.map((t) => {
-          const on = value === t;
-          const busy = occupied.get(t);
-          return (
-            <button
-              key={t}
-              type="button"
-              onClick={() => onPick(t)}
-              title={busy ? `Table ${t} already has order #${busy}. You can still use it.` : `Table ${t}`}
-              aria-label={busy ? `Table ${t}, has running order #${busy}` : `Table ${t}`}
-              aria-pressed={on}
-              className={cn(
-                "press relative flex h-11 items-center justify-center rounded-xl border text-[15px] font-medium tabular transition-colors duration-150",
-                on
-                  ? "border-ink bg-ink text-bg"
-                  : busy
-                    ? "border-accent/30 bg-accent-soft text-accent-text hover:border-accent/60"
-                    : "border-line bg-surface-2 text-ink-2 hover:border-line-strong hover:text-ink",
-              )}
-            >
-              {t}
-              {busy && !on && <span aria-hidden className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-accent" />}
-            </button>
-          );
-        })}
-      </div>
+      {areas.filter((a) => a.tables.length).map((area) => (
+        <section key={area.id} aria-label={area.name}>
+          <h3 className="mb-1.5 flex items-baseline gap-1.5 px-0.5 text-xs font-semibold text-ink-2">
+            <span className="truncate">{area.name}</span>
+            <span className="font-normal text-ink-3">{area.tables.length}</span>
+          </h3>
+          <div className="grid grid-cols-6 gap-1.5">
+            {area.tables.map((t) => {
+              const full = orderTable(area, t);
+              const on = value === full;
+              const busy = occupied.get(full);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => onPick(full)}
+                  title={busy ? `${full} already has order #${busy}. You can still use it.` : full}
+                  aria-label={busy ? `${full}, has running order #${busy}` : full}
+                  aria-pressed={on}
+                  className={cn(
+                    "press relative flex h-11 items-center justify-center rounded-xl border text-[15px] font-medium tabular transition-colors duration-150",
+                    on
+                      ? "border-ink bg-ink text-bg"
+                      : busy
+                        ? "border-accent/30 bg-accent-soft text-accent-text hover:border-accent/60"
+                        : "border-line bg-surface-2 text-ink-2 hover:border-line-strong hover:text-ink",
+                  )}
+                >
+                  <span className="truncate px-1">{t}</span>
+                  {busy && !on && <span aria-hidden className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-accent" />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
       <form
         className="flex items-center gap-2 text-[13px] text-ink-3"
         onSubmit={(e) => {
@@ -293,7 +303,7 @@ function TablePicker({ value, orderId, canClear, onPick }: { value: string | nul
         </span>
         <span className="ml-auto whitespace-nowrap">Other:</span>
         <span className="w-20">
-          <Input inputMode="numeric" placeholder="e.g. 30" value={other} onChange={(e) => setOther(e.target.value)} aria-label="Other table number" />
+          <Input maxLength={MAX_TABLE_NAME} placeholder="Table" value={other} onChange={(e) => setOther(e.target.value)} aria-label="Other table" />
         </span>
         <button type="submit" disabled={!other.trim()} className="press h-9 rounded-full bg-ink px-3 text-[13px] font-medium text-bg disabled:opacity-40">
           Set

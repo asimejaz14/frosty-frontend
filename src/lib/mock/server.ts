@@ -4,6 +4,7 @@
  * Nothing in the UI imports this file directly; it is reached through
  * `src/lib/api`.
  */
+import { tableLabel, tableParts } from "../format";
 import {
   addDays,
   businessDateOf,
@@ -43,7 +44,8 @@ import type {
   StaffInput,
   Totals,
 } from "../types";
-import { checkFlavors, comboKeyOf, comboName, recalc } from "./rules";
+import { checkAreas, cleanAreas, describeAreas } from "../tables";
+import { checkFlavors, comboKeyOf, comboName, duplicateMessage, findDuplicate, recalc } from "./rules";
 import { createSeed, DB_VERSION, type MockDb } from "./seed";
 
 const STORAGE_KEY = "frosty-pos-mock-db";
@@ -283,14 +285,21 @@ export const settings = {
   },
   update(patch: Partial<Settings>): Settings {
     const s = load().settings;
-    const changed = (Object.keys(patch) as (keyof Settings)[]).filter((k) => patch[k] !== s[k]);
+    if (patch.tableAreas) {
+      const problem = checkAreas(patch.tableAreas);
+      if (problem) throw new ApiError(problem, 422);
+      patch = { ...patch, tableAreas: cleanAreas(patch.tableAreas) };
+    }
+    const changed = (Object.keys(patch) as (keyof Settings)[]).filter((k) => JSON.stringify(patch[k]) !== JSON.stringify(s[k]));
+    const say = (v: Partial<Settings>, k: keyof Settings) => (k === "tableAreas" ? describeAreas(v.tableAreas ?? []) : `${k}: ${v[k]}`);
     if (!changed.length) return s;
     if (patch.dayStartHour !== undefined && (patch.dayStartHour < 0 || patch.dayStartHour > 8))
       throw new ApiError("Business day must start between 00:00 and 08:00");
+    const prev = changed.map((k) => say(s, k)).join(", ");
+    const next = changed.map((k) => say(patch, k)).join(", ");
     audit({
-      type: "settings.updated", entity: "settings", entityId: "settings", entityLabel: "Settings",
-      prev: changed.map((k) => `${k}: ${s[k]}`).join(", "),
-      next: changed.map((k) => `${k}: ${patch[k]}`).join(", "),
+      type: "settings.updated", entity: "settings", entityId: "settings", entityLabel: "Settings", prev, next,
+      details: prev === next ? "Tables renamed or reordered" : undefined,
     });
     Object.assign(s, patch);
     setClock({ tz: s.timezone, startHour: s.dayStartHour });
@@ -355,6 +364,8 @@ export const menu = {
     const shisha = input.categoryId === "shisha";
     if (shisha && !input.shishaTier) throw new ApiError("Choose Normal or Premium for this flavor");
     if (!shisha && !(input.basePrice > 0)) throw new ApiError("Price must be greater than zero");
+    const taken = findDuplicate(load().menu, input);
+    if (taken) throw new ApiError(duplicateMessage(taken), 409);
     const at = nowIso();
     const item: MenuItem = {
       id: nextId("itm"), ...input, name: input.name.trim(),
@@ -385,6 +396,10 @@ export const menu = {
     if (shisha && patch.shishaTier === null) throw new ApiError("Choose Normal or Premium for this flavor");
     const keys = (Object.keys(patch) as (keyof MenuItemInput)[]).filter((k) => patch[k] !== undefined && (patch[k] ?? null) !== (item[k] ?? null));
     if (!keys.length) return item;
+    if (keys.some((k) => k === "name" || k === "categoryId" || k === "shishaTier")) {
+      const taken = findDuplicate(load().menu, { categoryId: item.categoryId, name: item.name, shishaTier: item.shishaTier, ...patch }, id);
+      if (taken) throw new ApiError(duplicateMessage(taken), 409);
+    }
     audit({
       type: "menu.updated", entity: "menu_item", entityId: item.id, entityLabel: item.name,
       prev: keys.map((k) => `${k}: ${item[k] ?? "none"}`).join(", "),
@@ -394,6 +409,15 @@ export const menu = {
     item.updatedAt = nowIso();
     persist();
     return item;
+  },
+  /** Orders keep their own copy of the item, so history and reports don't change. */
+  remove(id: string): void {
+    const db = load();
+    const item = db.menu.find((m) => m.id === id);
+    if (!item) throw new ApiError("Menu item not found", 404);
+    db.menu = db.menu.filter((m) => m.id !== id);
+    audit({ type: "menu.deleted", entity: "menu_item", entityId: item.id, entityLabel: item.name });
+    persist();
   },
 };
 
@@ -408,12 +432,13 @@ function cleanSection(section: string | null | undefined): string | null {
 /* Customers                                                           */
 /* ------------------------------------------------------------------ */
 
-function customerStats(): Map<string, { visits: number; last?: string }> {
-  const map = new Map<string, { visits: number; last?: string }>();
+function customerStats(): Map<string, { visits: number; spent: number; last?: string }> {
+  const map = new Map<string, { visits: number; spent: number; last?: string }>();
   for (const o of load().orders) {
     if (o.status !== "completed" || !o.customerId) continue;
-    const s = map.get(o.customerId) ?? { visits: 0 };
+    const s = map.get(o.customerId) ?? { visits: 0, spent: 0 };
     s.visits++;
+    s.spent += o.total;
     if (!s.last || o.completedAt! > s.last) s.last = o.completedAt;
     map.set(o.customerId, s);
   }
@@ -426,7 +451,7 @@ export const customers = {
     const q = search?.trim().toLowerCase();
     return load()
       .customers.filter((c) => !q || c.name.toLowerCase().includes(q))
-      .map((c) => ({ ...c, visits: stats.get(c.id)?.visits ?? 0, lastVisitAt: stats.get(c.id)?.last }))
+      .map((c) => ({ ...c, visits: stats.get(c.id)?.visits ?? 0, totalSpent: stats.get(c.id)?.spent ?? 0, lastVisitAt: stats.get(c.id)?.last }))
       .sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name));
   },
   create(name: string): Customer {
@@ -467,7 +492,7 @@ export const orders = {
       if (!inRange(o.businessDate, q.range)) return false;
       if (q.method && q.method !== "all" && o.payments[0]?.method !== q.method) return false;
       if (s) {
-        const hay = `${o.number} ${o.customerName ?? ""} ${o.tableNumber ? `table ${o.tableNumber} t${o.tableNumber}` : ""}`.toLowerCase();
+        const hay = `${o.number} ${o.customerName ?? ""} ${o.tableNumber ? `table ${o.tableNumber} table ${tableParts(o.tableNumber)[1]} t${tableParts(o.tableNumber)[1]}` : ""}`.toLowerCase();
         if (!hay.includes(s)) return false;
       }
       return true;
@@ -508,7 +533,7 @@ export const orders = {
     load().orders.unshift(o);
     audit({
       type: "order.created", entity: "order", entityId: o.id, entityLabel: `#${o.number}`,
-      details: [o.customerName, o.tableNumber && `Table ${o.tableNumber}`].filter(Boolean).join(", "),
+      details: [o.customerName, o.tableNumber && tableLabel(o.tableNumber)].filter(Boolean).join(", "),
     });
     persist();
     return o;
@@ -517,7 +542,7 @@ export const orders = {
     const o = findOrder(orderId);
     assertRunning(o);
     const label = (x: { customerName?: string; tableNumber?: string }) =>
-      [x.customerName, x.tableNumber && `Table ${x.tableNumber}`].filter(Boolean).join(", ") || "None";
+      [x.customerName, x.tableNumber && tableLabel(x.tableNumber)].filter(Boolean).join(", ") || "None";
     const before = { customerName: o.customerName, tableNumber: o.tableNumber };
 
     let customer: Customer | null | undefined;
@@ -645,6 +670,21 @@ export const orders = {
     persist();
     return o;
   },
+  /** `null` goes back to the usual charge for the bill; 0 removes it. */
+  setServiceCharge(orderId: string, amount: number | null): Order {
+    const o = findOrder(orderId);
+    assertRunning(o);
+    if (amount !== null && !(Number.isInteger(amount) && amount >= 0)) throw new ApiError("Service charge must be a whole number, 0 or more", 422);
+    const before = o.serviceCharge ?? 0;
+    o.serviceChargeEdited = amount !== null;
+    if (amount !== null) o.serviceCharge = amount;
+    recalc(o);
+    if (o.serviceCharge !== before)
+      audit({ type: "order.service_charge_changed", entity: "order", entityId: o.id, entityLabel: `#${o.number}`, prev: String(before), next: String(o.serviceCharge) });
+    o.updatedAt = nowIso();
+    persist();
+    return o;
+  },
   removeItem(orderId: string, lineId: string, reason?: string): Order {
     const o = findOrder(orderId);
     assertRunning(o);
@@ -721,10 +761,11 @@ export const auditLog = {
 /* ------------------------------------------------------------------ */
 
 function totalsOf(list: Order[]): Totals {
-  const t: Totals = { revenue: 0, cash: 0, online: 0, orders: list.length, completed: 0, running: 0, cancelled: 0, averageOrderValue: 0 };
+  const t: Totals = { revenue: 0, serviceCharges: 0, cash: 0, online: 0, orders: list.length, completed: 0, running: 0, cancelled: 0, averageOrderValue: 0 };
   for (const o of list) {
     t[o.status]++;
     if (o.status === "completed" && o.paymentStatus === "paid") {
+      t.serviceCharges! += o.serviceCharge ?? 0;
       for (const p of o.payments) {
         t.revenue += p.amount;
         t[p.method] += p.amount;
@@ -887,7 +928,7 @@ function customerReport(range: DateRange): CustomerReport {
   for (const [id, n] of periodVisits) if (n + (visitsBefore.get(id) ?? 0) >= 2) repeat++;
   const frequent = all
     .filter((x) => periodVisits.has(x.id))
-    .map((x) => ({ ...x, visits: stats.get(x.id)?.visits ?? 0, lastVisitAt: stats.get(x.id)?.last, periodVisits: periodVisits.get(x.id)! }))
+    .map((x) => ({ ...x, visits: stats.get(x.id)?.visits ?? 0, totalSpent: stats.get(x.id)?.spent ?? 0, lastVisitAt: stats.get(x.id)?.last, periodVisits: periodVisits.get(x.id)! }))
     .sort((a, b) => b.periodVisits - a.periodVisits || b.visits - a.visits)
     .slice(0, 12);
   return {

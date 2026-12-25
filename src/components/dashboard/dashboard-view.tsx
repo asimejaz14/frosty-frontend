@@ -11,7 +11,7 @@ import { DayStepper, useNow, useToday } from "@/components/ui/date";
 import { SearchInput, Segmented } from "@/components/ui/form";
 import { businessSlotOf, getClock } from "@/lib/business-day";
 import { cn } from "@/lib/cn";
-import { clockLabel, formatBusinessDate, formatElapsed, formatPKR, orderName, pluralize } from "@/lib/format";
+import { clockLabel, formatBusinessDate, formatElapsed, formatPKR, orderName, tableParts, pluralize } from "@/lib/format";
 import { ease, fadeUp, listItem, rowIn, staggerParent } from "@/lib/motion";
 import { useDashboard, useMe } from "@/lib/queries";
 import type { DashboardData, Order, Totals } from "@/lib/types";
@@ -87,13 +87,16 @@ export function DashboardView() {
         </Panel>
       </motion.div>
 
-      <motion.div variants={fadeUp} className="grid gap-5 lg:grid-cols-2">
+      <motion.div variants={fadeUp} className="depth-carousel lg:grid lg:grid-cols-2 lg:gap-5">
+        <div className="grid">
         <TopSellers
           title="Shisha"
           subtitle="Most requested flavors, alone or mixed"
           data={data}
           tabs={[{ value: "shisha", label: "Flavors" }]}
         />
+        </div>
+        <div className="grid">
         <TopSellers
           title="Kitchen and bar"
           subtitle="Best sellers by quantity"
@@ -103,6 +106,7 @@ export function DashboardView() {
             { value: "beverage", label: "Drinks" },
           ]}
         />
+        </div>
       </motion.div>
     </motion.div>
   );
@@ -114,7 +118,7 @@ function Delta({ now, before, label, invert }: { now: number; before: number; la
   const pct = ((now - before) / before) * 100;
   if (Math.abs(pct) < 0.05)
     return (
-      <span className="flex items-center gap-1.5 text-xs">
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
         <span className="rounded-full bg-surface-3 px-1.5 py-0.5 font-semibold text-ink-2">Level</span>
         <span className="opacity-70">{label}</span>
       </span>
@@ -122,7 +126,7 @@ function Delta({ now, before, label, invert }: { now: number; before: number; la
   const up = pct >= 0;
   const good = invert ? !up : up;
   return (
-    <span className="flex items-center gap-1.5 text-xs">
+    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
       <span
         className={cn(
           "tabular inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-semibold",
@@ -145,8 +149,8 @@ function RevenueTile({ data, loading, isToday }: { data?: DashboardData; loading
       {/* A faint ember glow from below, the only lit surface on the page. */}
       <div aria-hidden className="pointer-events-none absolute -bottom-24 -right-16 size-64 rounded-full bg-accent/25 blur-3xl" />
       <div className="relative flex h-full flex-col">
-        <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 text-sm font-medium text-inverse-ink-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <h2 className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-inverse-ink-2">
             {isToday ? "Collected today" : "Collected"}
             <HelpTip label="What counts as collected?" className="border-inverse-ink-2/40 text-inverse-ink-2 hover:border-inverse-ink-2 hover:text-inverse-ink">
               Money from orders that are paid and completed. Running and cancelled orders don&apos;t count. The day runs from{" "}
@@ -161,7 +165,7 @@ function RevenueTile({ data, loading, isToday }: { data?: DashboardData; loading
           ) : (
             <p className="text-[52px] font-light leading-none tracking-[-0.04em] sm:text-[60px]">
               <span className="mr-2 align-top text-xl font-normal text-inverse-ink-2">Rs</span>
-              <AnimatedNumber value={t.revenue} />
+              <AnimatedNumber value={t.revenue} rollIn />
             </p>
           )}
         </div>
@@ -229,14 +233,14 @@ function CountsStrip({ totals, previous, loading, isToday }: { totals?: Totals; 
             </span>
             <ArrowRight
               weight="bold"
-              className="size-4 -translate-x-1 text-ink-3 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100"
+              className="size-4 -translate-x-1 text-ink-3 opacity-0 transition-[translate,opacity] duration-200 group-hover:translate-x-0 group-hover:opacity-100"
             />
           </div>
           {loading || c.value === undefined ? (
             <Skeleton className="h-11 w-20" />
           ) : (
             <p className={cn("text-[44px] font-light leading-none tracking-[-0.04em]", "live" in c && c.value > 0 && "text-accent-text")}>
-              <AnimatedNumber value={c.value} />
+              <AnimatedNumber value={c.value} rollIn />
             </p>
           )}
           <div className="min-h-5 text-ink-2">
@@ -258,7 +262,7 @@ function RunningBoard({ orders, loading, now }: { orders?: Order[]; loading: boo
     const s = q.trim().toLowerCase().replace(/^#/, "");
     if (!s) return orders ?? [];
     return (orders ?? []).filter((o) =>
-      `${o.number} ${o.customerName ?? ""} ${o.tableNumber ? `table ${o.tableNumber}` : ""}`.toLowerCase().includes(s),
+      `${o.number} ${o.customerName ?? ""} ${o.tableNumber ? `table ${o.tableNumber} table ${tableParts(o.tableNumber)[1]}` : ""}`.toLowerCase().includes(s),
     );
   }, [orders, q]);
 
@@ -310,14 +314,14 @@ function RunningBoard({ orders, loading, now }: { orders?: Order[]; loading: boo
                     >
                       <span
                         className={cn(
-                          "flex size-11 shrink-0 flex-col items-center justify-center rounded-[12px] border leading-none",
+                          "flex h-11 w-[62px] shrink-0 flex-col px-1 items-center justify-center rounded-[12px] border leading-none",
                           o.tableNumber ? "border-line-strong bg-surface-2" : "border-dashed border-line-strong",
                         )}
                       >
                         {o.tableNumber ? (
                           <>
-                            <span className="text-[9px] font-medium uppercase text-ink-3">Table</span>
-                            <span className="tabular mt-0.5 text-[15px] font-semibold">{o.tableNumber}</span>
+                            <span className="max-w-full truncate text-[10px] font-medium text-ink-3">{tableParts(o.tableNumber)[0]}</span>
+                            <span className="tabular mt-0.5 text-[15px] font-semibold">{tableParts(o.tableNumber)[1]}</span>
                           </>
                         ) : (
                           <Armchair className="size-4 text-ink-3" />

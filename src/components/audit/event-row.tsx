@@ -36,10 +36,12 @@ export const EVENT_META: Record<AuditEventType, { label: string; icon: Icon; ton
   "order.cancelled": { label: "Order cancelled", icon: Prohibit, tone: "text-danger bg-danger-soft" },
   "order.updated": { label: "Customer or table changed", icon: PencilSimple, tone: "text-ink-2 bg-surface-3" },
   "order.discarded": { label: "Empty order discarded", icon: Trash, tone: "text-ink-2 bg-surface-3" },
+  "order.service_charge_changed": { label: "Service charge changed", icon: Tag, tone: "text-accent-text bg-accent-soft" },
   "customer.created": { label: "Customer created", icon: UserPlus, tone: "text-ink-2 bg-surface-3" },
   "customer.updated": { label: "Customer updated", icon: UserSwitch, tone: "text-ink-2 bg-surface-3" },
   "menu.created": { label: "Menu item created", icon: ForkKnife, tone: "text-ink-2 bg-surface-3" },
   "menu.updated": { label: "Menu updated", icon: ForkKnife, tone: "text-ink-2 bg-surface-3" },
+  "menu.deleted": { label: "Menu item deleted", icon: Trash, tone: "text-danger bg-danger-soft" },
   "settings.updated": { label: "Settings updated", icon: GearSix, tone: "text-ink-2 bg-surface-3" },
   "auth.signed_in": { label: "Signed in", icon: SignIn, tone: "text-ink-2 bg-surface-3" },
   "auth.signed_out": { label: "Signed out", icon: SignOut, tone: "text-ink-2 bg-surface-3" },
@@ -73,6 +75,8 @@ export function describe(e: AuditEvent): { main: string; change?: [string | unde
       return { main: "" };
     case "order.updated":
       return { main: "", change: [e.prev, e.next] };
+    case "order.service_charge_changed":
+      return { main: "", change: [money(e.prev), money(e.next)] };
     case "order.discarded":
       return { main: "Removed before anything was added" };
     case "order.cancelled":
@@ -90,6 +94,10 @@ export function describe(e: AuditEvent): { main: string; change?: [string | unde
       return { main: `${e.entityLabel}: ${e.details ?? "updated"}` };
     case "staff.password_reset":
       return { main: `For ${e.entityLabel}; their open sessions were signed out` };
+    case "settings.updated":
+      // Tables renamed or reordered: the counts read the same before and after, so the details say what happened.
+      if (e.details && e.prev === e.next) return { main: e.details };
+      return { main: e.entityLabel, change: [e.prev, e.next] };
     default:
       return { main: e.entityLabel, change: e.prev || e.next ? [e.prev, e.next] : undefined };
   }

@@ -1,10 +1,11 @@
 "use client";
 
-import { Check, CheckCircle, DeviceMobile, Money as MoneyIcon } from "@phosphor-icons/react";
+import { CheckCircle, DeviceMobile, Money as MoneyIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DrawnCheck } from "@/components/ui/effects";
 import { Field, inputClass } from "@/components/ui/form";
 import { Dialog } from "@/components/ui/overlay";
 import { cn } from "@/lib/cn";
@@ -81,7 +82,10 @@ export function CheckoutDialog({ order, open, onOpenChange }: { order: Order; op
     >
       <div className="flex flex-col gap-6">
         <div className="flex items-end justify-between rounded-[16px] bg-surface-2 px-5 py-4">
-          <span className="text-sm text-ink-2">Amount due</span>
+          <span className="text-sm text-ink-2">
+            Amount due
+            {!!order.serviceCharge && <span className="block text-xs text-ink-3">Includes Rs {formatNumber(order.serviceCharge)} service charge</span>}
+          </span>
           <span className="tabular text-[34px] font-semibold leading-none tracking-[-0.03em]">
             <span className="mr-1 text-base font-medium text-ink-3">Rs</span>
             {formatNumber(order.total)}
@@ -198,7 +202,7 @@ export function CheckoutDialog({ order, open, onOpenChange }: { order: Order; op
             <AnimatePresence>
               {confirmed && (
                 <motion.span initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }} transition={spring.snappy}>
-                  <Check weight="bold" className="size-3.5" />
+                  <DrawnCheck className="size-4" />
                 </motion.span>
               )}
             </AnimatePresence>

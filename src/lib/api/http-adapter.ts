@@ -179,6 +179,13 @@ export const httpAdapter: PosApi = {
     list: () => request("GET", "/menu/items"),
     create: (input) => request("POST", "/menu/items", input),
     update: (id, patch) => request("PATCH", `/menu/items/${id}`, patch),
+    remove: (id) =>
+      request<void>("DELETE", `/menu/items/${id}`).catch((e) => {
+        // 405: a server without the delete endpoint yet (docs/backend-request.md, request 8).
+        if (e instanceof HttpError && e.status === 405)
+          throw new HttpError("The server can't delete menu items yet. Mark the item unavailable instead.", 405, e.code);
+        throw e;
+      }),
     shishaTiers: () => request("GET", "/menu/shisha-tiers"),
     updateShishaTier: (id, patch) => request("PATCH", `/menu/shisha-tiers/${id}`, patch),
   },
@@ -199,6 +206,7 @@ export const httpAdapter: PosApi = {
     addItem: (id, input) => request("POST", `/orders/${id}/items`, input, { idempotent: true }),
     setQuantity: (id, line, quantity) => request("PATCH", `/orders/${id}/items/${line}`, { quantity }),
     setPrice: (id, line, unitPrice) => request("PATCH", `/orders/${id}/items/${line}`, { unitPrice }),
+    setServiceCharge: (id, serviceCharge) => request("PATCH", `/orders/${id}`, { serviceCharge }),
     removeItem: (id, line, reason) => request("DELETE", `/orders/${id}/items/${line}`, reason ? { reason } : undefined),
     checkout: (id, input) => request("POST", `/orders/${id}/checkout`, input, { idempotent: true }),
     cancel: (id, reason) => request("POST", `/orders/${id}/cancel`, { reason }),

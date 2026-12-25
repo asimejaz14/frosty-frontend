@@ -80,17 +80,29 @@ export function initials(name: string) {
     .join("");
 }
 
+/**
+ * How a table is shown and printed. Orders store the area with the number
+ * ("Inside 5"), which reads well alone; a plain number becomes "Table 5".
+ */
+export const tableLabel = (table: string) => (/^\d\S*$/.test(table) ? `Table ${table}` : table);
+
+/** The two parts of a table for a small tile: ["Inside", "5"], or ["Table", "5"] for a plain number. */
+export function tableParts(table: string): [string, string] {
+  const m = /^(.*\S)\s+(\S+)$/.exec(table);
+  return m ? [m[1]!, m[2]!] : ["Table", table];
+}
+
 type Named = { customerName?: string | null; tableNumber?: string | null };
 
-/** Customer and table together: "Hira Malik, Table 7", "Table 7" or "Hira Malik". */
+/** Customer and table together: "Hira Malik, Inside 7", "Inside 7" or "Hira Malik". */
 export function orderLabel(o: Named) {
-  if (o.customerName && o.tableNumber) return `${o.customerName}, Table ${o.tableNumber}`;
+  if (o.customerName && o.tableNumber) return `${o.customerName}, ${tableLabel(o.tableNumber)}`;
   return orderName(o);
 }
 
-/** What staff call an order: its customer, else its table ("Table 7"), else "Walk-in". */
+/** What staff call an order: its customer, else its table ("Inside 7"), else "Walk-in". */
 export function orderName(o: Named) {
-  return o.customerName || (o.tableNumber ? `Table ${o.tableNumber}` : "Walk-in");
+  return o.customerName || (o.tableNumber ? tableLabel(o.tableNumber) : "Walk-in");
 }
 
 export function pluralize(n: number, one: string, many = `${one}s`) {
